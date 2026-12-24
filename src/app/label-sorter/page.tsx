@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, UploadCloud } from "lucide-react";
+import { CheckCircle2, Download, UploadCloud } from "lucide-react";
 import { PageHeader } from "@/components/shell/Header";
-import { Alert, ContentSection, MetricCard, MetricGroup, PageContainer } from "@/components/ui";
+import { Alert, Button, ContentSection, MetricCard, MetricGroup, PageContainer } from "@/components/ui";
 import { COURIERS, countProducts, type LabelProduct, type SortGroup } from "@/lib/label-sort";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { useLabels } from "@/components/labels/LabelProvider";
+import type { LabelToSave, SavedForBusiness } from "@/lib/label-save";
 import type { SortedLabels } from "@/lib/label-sort-pdf";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -120,7 +123,76 @@ function courierBoxes(groups: SortGroup[]) {
   return names.map((name) => ({ name, groups: groups.filter((g) => nameOf(g) === name) }));
 }
 
+interface Saving {
+  progress: { done: number; total: number } | null;
+  results: SavedForBusiness[];
+  /** Set when saving could not start at all. */
+  error: string;
+}
+
+/** What happened to the labels: which account each went to, and whether its order is there yet. */
+function SavedLabels({ saving, labels, onRetry }: { saving: Saving; labels: LabelToSave[]; onRetry: () => void }) {
+  const unknown = labels.filter((l) => !l.owner.business);
+  const failed = saving.error || saving.results.find((r) => r.error)?.error;
+  return (
+    <section aria-label="Saved with orders" className="space-y-3 rounded-lg border border-line p-4">
+      <h3 className="flex items-center gap-2 text-md font-bold uppercase">
+        {!saving.progress && !failed && <CheckCircle2 className="h-5 w-5 text-positive" aria-hidden />}
+        {saving.progress ? "Saving labels with their orders..." : "Labels saved with orders"}
+      </h3>
+      {saving.progress && (
+        <div role="status" className="space-y-1.5">
+          <div className="h-1.5 overflow-hidden rounded-full bg-canvas">
+            <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${saving.progress.total ? Math.max(3, (saving.progress.done / saving.progress.total) * 100) : 3}%` }} />
+          </div>
+          <p className="num text-xs text-ink-2">{saving.progress.done} of {saving.progress.total}. You can download the sorted PDF now, but keep this page open.</p>
+        </div>
+      )}
+      {failed && !saving.progress && (
+        <Alert tone="negative" title="Some labels were not saved" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>
+          {failed}. The sorted PDF is not affected. Labels that were saved are not saved twice.
+        </Alert>
+      )}
+      {!saving.progress && saving.results.length > 0 && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {saving.results.map((r) => (
+            <div key={r.business.id} className="rounded-lg border border-line">
+              <p className="flex items-center justify-between gap-3 border-b border-line bg-subtle px-4 py-2.5 font-semibold">
+                <span className="truncate">{r.business.businessName}</span>
+                <span className="num shrink-0">{formatNumber(r.labels)} {r.labels === 1 ? "label" : "labels"}</span>
+              </p>
+              <dl className="grid grid-cols-3 divide-x divide-line text-center">
+                {[
+                  { label: "Attached to order", value: r.attached, tone: "text-positive-strong" },
+                  { label: "Waiting for order", value: r.waiting, tone: "text-warning-strong" },
+                  { label: "Already saved", value: r.alreadySaved, tone: "text-ink-2" },
+                ].map((x) => (
+                  <div key={x.label} className="flex flex-col-reverse px-2 py-3">
+                    <dt className="text-xs text-ink-2">{x.label}</dt>
+                    <dd className={cn("num text-2xl font-bold", x.tone)}>{formatNumber(x.value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+      )}
+      {!saving.progress && saving.results.some((r) => r.waiting) && (
+        <p className="text-sm text-ink-2">Waiting labels are saved. Each one shows on its order as soon as the report with that order is uploaded.</p>
+      )}
+      {unknown.length > 0 && (
+        <Alert tone="warning" title={`${unknown.length} ${unknown.length === 1 ? "label was" : "labels were"} not saved, because the account is not clear`}>
+          They are in the sorted PDF. {unknown[0].owner.reason}. Check the GSTIN of your businesses in Settings, then sort the PDF again.
+        </Alert>
+      )}
+    </section>
+  );
+}
+
 export default function LabelSorterPage() {
+  const { businesses } = useBusiness();
+  const { refresh } = useLabels();
+  const [saving, setSaving] = useState<Saving | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const [dragging, setDragging] = useState(false);
@@ -131,18 +203,42 @@ export default function LabelSorterPage() {
   // Frees the finished PDF when it is replaced or the page is left
   useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result]);
 
+  const busySaving = !!saving?.progress;
+  useEffect(() => {
+    if (!busySaving) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busySaving]);
+
+  /** Runs after sorting, so the PDF is never held up. Safe to repeat. */
+  const save = async (labels: LabelToSave[]) => {
+    setSaving({ progress: { done: 0, total: 0 }, results: [], error: "" });
+    try {
+      const { saveLabels } = await import("@/lib/label-save");
+      const results = await saveLabels(labels, (done, total) => setSaving({ progress: { done, total }, results: [], error: "" }));
+      setSaving({ progress: null, results, error: "" });
+    } catch (e: any) {
+      setSaving({ progress: null, results: [], error: e?.message || "The labels could not be saved" });
+    }
+    refresh();
+  };
+
   const start = async (files: File[]) => {
     if (!files.length || busyRef.current) return;
     setError("");
     setResult(null);
+    setSaving(null);
     const wrong = files.find((f) => !/\.pdf$/i.test(f.name));
     if (wrong) return setError(`${wrong.name} is not a PDF file.`);
     busyRef.current = true;
     setProgress({ done: 0, total: 0 });
     try {
       const { sortLabels } = await import("@/lib/label-sort-pdf");
-      const sorted = await sortLabels(files, (done, total) => setProgress({ done, total }));
+      const sorted = await sortLabels(files, businesses, (done, total) => setProgress({ done, total }));
       setResult({ ...sorted, url: URL.createObjectURL(sorted.pdf) });
+      setProgress(null);
+      await save(sorted.labels);
     } catch (e: any) {
       setError(e?.message || "The labels could not be sorted.");
     } finally {
@@ -156,9 +252,9 @@ export default function LabelSorterPage() {
 
   return (
     <>
-      <PageHeader title="Label Sorter" description="Puts the labels in a PDF into packing order. Works for every business, and nothing on the labels changes." />
+      <PageHeader title="Label Sorter" description="Puts the labels in a PDF into packing order and saves each one with its order, for every business" />
       <PageContainer className="max-w-[1200px]">
-        <ContentSection title="Sort a label PDF" description="The file is sorted on this computer. It is not uploaded or saved anywhere." bodyClassName="space-y-4 p-4 sm:p-5">
+        <ContentSection title="Sort a label PDF" description="Each label is also saved with its order, in the account it belongs to. The account is read from the label." bodyClassName="space-y-4 p-4 sm:p-5">
           <input
             ref={inputRef}
             type="file"
@@ -175,7 +271,7 @@ export default function LabelSorterPage() {
           />
           <button
             type="button"
-            disabled={!!progress}
+            disabled={!!progress || busySaving}
             onClick={() => inputRef.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
@@ -246,6 +342,7 @@ export default function LabelSorterPage() {
                 <MetricCard compact label="Baby Diaper L, 75 Pcs" value={formatNumber(last)} />
                 <MetricCard compact label="To Check" tone={plan.attention.length ? "warning" : "default"} value={formatNumber(plan.attention.length)} />
               </MetricGroup>
+              {saving && <SavedLabels saving={saving} labels={result.labels} onRetry={() => save(result.labels)} />}
               <OrdersSummary groups={plan.groups} />
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {courierBoxes(plan.groups).map((box) => <CourierBox key={box.name} {...box} />)}

@@ -9,9 +9,11 @@ interface Labels {
   has: (subOrderNo: string) => boolean;
   view: (subOrderNo: string) => void;
   openUpload: () => void;
+  /** Reads the list again after labels were saved elsewhere on the page. */
+  refresh: () => Promise<void>;
 }
 
-const LabelContext = createContext<Labels>({ has: () => false, view: () => {}, openUpload: () => {} });
+const LabelContext = createContext<Labels>({ has: () => false, view: () => {}, openUpload: () => {}, refresh: async () => {} });
 
 export const useLabels = () => useContext(LabelContext);
 
@@ -35,8 +37,8 @@ export function LabelProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<Labels>(
-    () => ({ has: (id) => stored.has(id), view: setViewing, openUpload: () => setUploading(true) }),
-    [stored]
+    () => ({ has: (id) => stored.has(id), view: setViewing, openUpload: () => setUploading(true), refresh }),
+    [stored, refresh]
   );
 
   return (

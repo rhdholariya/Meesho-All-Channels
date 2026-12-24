@@ -1,4 +1,6 @@
 import { apiFetch } from "@/lib/api-client";
+import type { Business } from "@/lib/business";
+import { labelOwner, wrongLabelOwner } from "@/lib/label-owner";
 import { labelKey, readLabelPage, type LabelType } from "@/lib/label-parser";
 
 // Browser only. PDFs are read and split here, then saved in small requests,
@@ -62,7 +64,7 @@ const SINGLE_LABEL_BYTES = 2_000_000;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function toBase64(bytes: Uint8Array) {
+export function toBase64(bytes: Uint8Array) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
@@ -100,7 +102,7 @@ async function collectPdfs(files: { name: string; data: Uint8Array | File }[], p
   return found;
 }
 
-async function request(businessId: string, url: string, init?: RequestInit) {
+export async function labelRequest(businessId: string, url: string, init?: RequestInit) {
   let message = "";
   // The database can take a few seconds to wake up.
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -118,7 +120,7 @@ async function request(businessId: string, url: string, init?: RequestInit) {
   throw new Error(message);
 }
 
-export async function uploadLabels(files: File[], businessId: string, onProgress: (p: UploadProgress) => void): Promise<UploadSummary> {
+export async function uploadLabels(files: File[], businessId: string, businesses: Business[], onProgress: (p: UploadProgress) => void): Promise<UploadSummary> {
   const summary: UploadSummary = {
     files: [],
     pages: 0,
@@ -134,7 +136,7 @@ export async function uploadLabels(files: File[], businessId: string, onProgress
   };
 
   onProgress({ stage: "reading", done: 0, total: 0, detail: "Opening files" });
-  const stored = await request(businessId, "/api/labels", { cache: "no-store" });
+  const stored = await labelRequest(businessId, "/api/labels", { cache: "no-store" });
   const seen = new Set<string>(stored.labels.map(([id, awb]: [string, string]) => labelKey(id, awb)));
 
   const [pdfjs, { PDFDocument }] = await Promise.all([import("pdfjs-dist"), import("pdf-lib")]);
@@ -152,7 +154,7 @@ export async function uploadLabels(files: File[], businessId: string, onProgress
     queue = [];
     queueBytes = 0;
     try {
-      const result = await request(businessId, "/api/labels", {
+      const result = await labelRequest(businessId, "/api/labels", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ labels: batch }),
@@ -206,13 +208,20 @@ export async function uploadLabels(files: File[], businessId: string, onProgress
           const page = await reader.getPage(pageNumber);
           const content = await page.getTextContent();
           page.cleanup();
-          const result = readLabelPage(content.items.map((item) => ("str" in item ? item.str : "")));
+          const texts = content.items.map((item) => ("str" in item ? item.str : ""));
+          const result = readLabelPage(texts);
           if (result.kind === "other") {
             file.otherPages++;
             continue;
           }
           if (result.kind === "problem") {
             problem(result.reason, pageNumber);
+            continue;
+          }
+
+          const wrong = wrongLabelOwner(labelOwner(texts, businesses), businessId);
+          if (wrong) {
+            problem(wrong, pageNumber);
             continue;
           }
 

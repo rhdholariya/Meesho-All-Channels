@@ -56,7 +56,7 @@ export function LabelUploadModal({ open, onClose, onSaved }: { open: boolean; on
     setProgress({ stage: "reading", done: 0, total: 0, detail: "Opening files" });
     try {
       const { uploadLabels } = await import("@/lib/label-upload");
-      setSummary(await uploadLabels(files, target.id, setProgress));
+      setSummary(await uploadLabels(files, target.id, businesses, setProgress));
     } catch (e: any) {
       setError(e?.message || "The labels could not be processed.");
     } finally {

@@ -1,0 +1,536 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("ADMIN") // ADMIN, MANAGER, VIEWER
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// One seller account. Everything below belongs to exactly one business.
+///
+/// Every other table has a businessId, and links between tables use (businessId, id), so the database
+/// itself refuses to connect records of two businesses. The app fills businessId in src/lib/prisma.ts;
+/// its "" default matches no business, so a row written without one is rejected.
+model Business {
+  id                           String  @id @default(cuid())
+  businessName                 String
+  platform                     String  @default("MEESHO") // MEESHO, FLIPKART
+  supplierId                   String? // Number at the start of the platform's report file names
+  ownerName                    String  @default("")
+  city                         String  @default("")
+  businessAddress              String?
+  businessGstin                String?
+  currency                     String  @default("INR")
+  defaultPackingCharge         Float   @default(10.0)
+  defaultShippingLabelCharge   Float   @default(1.0)
+  defaultPetrolTransportCharge Float   @default(2.0)
+  defaultOtherCharge           Float   @default(4.0)
+  defaultCustomerReturnCharge  Float   @default(175.0)
+  defaultCourierRtoCharge      Float   @default(0.0)
+  defaultRtoRate               Float   @default(18.0) // 18%
+  defaultCustomerReturnRate    Float   @default(7.0) // 7%
+  defaultGstRate               Float   @default(5.0)
+
+  // Meesho Browser Automation & Sync Configuration
+  meeshoConnected         Boolean   @default(false)
+  meeshoSellerName        String?
+  meeshoSellerEmail       String?
+  meeshoSellerPhone       String?
+  meeshoSessionStatus     String    @default("DISCONNECTED") // DISCONNECTED, ACTIVE, EXPIRED, ERROR
+  meeshoLastSyncAt        DateTime?
+  meeshoAutoSyncEnabled   Boolean   @default(false)
+  meeshoSyncIntervalHours Int       @default(6) // 1, 6, 12, 24
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  productCategories ProductCategory[]
+  products          Product[]
+  orders            Order[]
+  claimRecords      ClaimRecord[]
+  importBatchs      ImportBatch[]
+  meeshoSyncLogs    MeeshoSyncLog[]
+  meeshoPayouts     MeeshoPayout[]
+  orderLabels       OrderLabel[]
+  orderSettlements  OrderSettlement[]
+  suppliers         Supplier[]
+  expenses          Expense[]
+
+  @@unique([platform, businessName])
+  @@unique([platform, supplierId])
+}
+
+model ProductCategory {
+  id          String    @id @default(cuid())
+  businessId  String    @default("")
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  name        String
+  description String?
+  slug        String
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([businessId, id])
+  @@unique([businessId, name])
+  @@unique([businessId, slug])
+}
+
+model Product {
+  id                    String          @id @default(cuid())
+  businessId            String          @default("")
+  business              Business        @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  sku                   String
+  name                  String
+  categoryId            String
+  category              ProductCategory @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
+  brand                 String          @default("")
+  description           String?
+  size                  String? // e.g. XXL, XL, L, M, S, Newborn, Free Size
+  packQuantity          Int             @default(1)
+  catalogId             String?
+  purchasePrice         Float           @default(0.0) // Base Purchase Price
+  packingCharge         Float           @default(10.0)
+  shippingLabelCharge   Float           @default(1.0)
+  petrolTransportCharge Float           @default(2.0)
+  otherCharge           Float           @default(4.0)
+  customerReturnCharge  Float           @default(175.0)
+  courierRtoCharge      Float           @default(0.0)
+  rtoRate               Float? // Expected courier RTO %, empty = 18
+  customerReturnRate    Float? // Expected customer return %, empty = 7
+  defaultSettlement     Float           @default(0.0) // Default expected settlement
+  sellingPrice          Float           @default(0.0)
+  gstPercentage         Float           @default(5.0)
+  isActive              Boolean         @default(true)
+  orders                Order[]
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@unique([businessId, id])
+  @@unique([businessId, sku])
+}
+
+model Order {
+  id                         String    @id @default(cuid())
+  businessId                 String    @default("")
+  business                   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  subOrderNo                 String // Unique inside a business
+  orderDate                  DateTime
+  dispatchDate               DateTime?
+  productName                String
+  supplierSku                String
+  productId                  String?
+  product                    Product?  @relation(fields: [businessId, productId], references: [businessId, id], onDelete: Restrict)
+  catalogId                  String?
+  orderSource                String?   @default("Organic")
+  liveOrderStatus            String    @default("Shipped") // Shipped, Delivered, Cancelled, Returned, RTO
+  productGst                 Float     @default(5.0)
+  listingPrice               Float     @default(0.0)
+  quantity                   Int       @default(1)
+  transactionId              String?
+  paymentDate                String?   @default("unscheduled")
+  paymentStatus              String    @default("Pending") // Pending, Scheduled, Partially Received, Received, Reconciliation Required, Cancelled
+  expectedSettlement         Float     @default(0.0) // Final Settlement Amount from Meesho report
+  actualSettlement           Float     @default(0.0) // Amount received in bank
+  priceType                  String?   @default("BASIC") // PREMIUM_RETURN, BASIC
+  totalSaleAmount            Float     @default(0.0)
+  totalSaleReturnAmount      Float     @default(0.0)
+  fixedFee                   Float     @default(0.0)
+  warehousingFee             Float     @default(0.0)
+  returnPremium              Float     @default(0.0)
+  returnPremiumOfReturn      Float     @default(0.0)
+  meeshoCommissionPercentage Float     @default(0.0)
+  meeshoCommission           Float     @default(0.0)
+  meeshoGoldFee              Float     @default(0.0)
+  meeshoMallFee              Float     @default(0.0)
+  returnShippingCharge       Float     @default(0.0)
+  shippingCharge             Float     @default(0.0)
+  otherServiceCharges        Float     @default(0.0)
+  waivers                    Float     @default(0.0)
+  netOtherServiceCharges     Float     @default(0.0)
+  gstOnNetOtherCharges       Float     @default(0.0)
+  tcs                        Float     @default(0.0)
+  tds                        Float     @default(0.0)
+  compensation               Float     @default(0.0)
+  claims                     Float     @default(0.0)
+  recovery                   Float     @default(0.0)
+  compensationReason         String?
+  claimsReason               String?
+  recoveryReason             String?
+
+  // Return & RTO Fields
+  returnStatus               String    @default("None") // None, Customer Return, Courier RTO, Return Initiated, In Transit, Out for Delivery, Delivered, Lost, Disposed
+  returnReason               String?
+  courierName                String?
+  awbNumber                  String?
+  returnCreatedDate          DateTime?
+  expectedReturnDeliveryDate DateTime?
+  actualReturnDeliveryDate   DateTime?
+  inventoryRecoveryStatus    String    @default("Not Applicable") // Not Applicable, Pending Inspection, Sellable, Damaged, Missing, Restocked, Disposed
+  claimStatus                String    @default("Not Required") // Not Required, Required, Draft, Submitted, Under Review, Approved, Partially Approved, Rejected, Paid
+
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [businessId, importBatchId], references: [businessId, id], onDelete: Restrict)
+  notes         String?
+
+  payments   PaymentTransaction[]
+  returns    ReturnRecord[]
+  claimsList ClaimRecord[]
+  timeline   OrderTimeline[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([businessId, id])
+  @@unique([businessId, subOrderNo])
+  @@index([businessId, orderDate])
+  @@index([businessId, productId])
+}
+
+model PaymentTransaction {
+  id          String   @id @default(cuid())
+  businessId  String   @default("")
+  orderId     String
+  order       Order    @relation(fields: [businessId, orderId], references: [businessId, id], onDelete: Cascade)
+  subOrderNo  String
+  amount      Float
+  paymentDate DateTime @default(now())
+  paymentMode String   @default("Bank Transfer") // Bank Transfer, UPI, NEFT, Settlement Adjustment
+  referenceNo String?
+  notes       String?
+  createdBy   String   @default("Manual")
+  createdAt   DateTime @default(now())
+
+  @@index([businessId, orderId])
+}
+
+model ReturnRecord {
+  id                      String    @id @default(cuid())
+  businessId              String    @default("")
+  orderId                 String
+  order                   Order     @relation(fields: [businessId, orderId], references: [businessId, id], onDelete: Cascade)
+  subOrderNo              String
+  returnType              String    @default("Customer Return") // Customer Return, Courier RTO, Lost, Damaged, Other
+  returnStatus            String    @default("In Transit") // Return Initiated, In Transit, Out for Delivery, Delivered, Lost, Disposed, Cancelled
+  returnReason            String?
+  courierName             String?
+  awbNumber               String?
+  returnShippingFee       Float     @default(0.0)
+  createdPickedUpDate     DateTime?
+  expectedDeliveryDate    DateTime?
+  actualDeliveryDate      DateTime?
+  inspectionDate          DateTime?
+  inspectionNotes         String?
+  sellableQty             Int       @default(0)
+  damagedQty              Int       @default(0)
+  missingQty              Int       @default(0)
+  restockedQty            Int       @default(0)
+  inventoryRecoveryStatus String    @default("Pending Inspection") // Pending Inspection, Sellable, Damaged, Missing, Restocked, Disposed
+  claimRequired           Boolean   @default(false)
+  claimStatus             String    @default("Not Required")
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@unique([businessId, orderId])
+}
+
+model ClaimRecord {
+  id             String    @id @default(cuid())
+  businessId     String    @default("")
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  orderId        String? // Empty while a ticket's order has not been imported yet
+  order          Order?    @relation(fields: [businessId, orderId], references: [businessId, id], onDelete: Cascade)
+  subOrderNo     String
+  sku            String
+  claimType      String // Missing Product, Wrong Product Received, Damaged Product, Partial Product Received, Return Not Received, Lost Shipment, Other
+  claimAmount    Float
+  submittedDate  DateTime?
+  claimReference String?
+  status         String    @default("Draft") // Not Required, Required, Draft, Submitted, Under Review, Approved, Partially Approved, Rejected, Paid
+  approvedAmount Float     @default(0.0)
+  rejectedAmount Float     @default(0.0)
+  settlementDate DateTime?
+  notes          String?
+  evidenceUrls   String? // JSON or comma separated URLs
+
+  // Meesho support ticket
+  source          String              @default("Manual") // Manual, Meesho Ticket
+  ticketId        String?
+  ticketStatus    String? // Meesho's own wording, e.g. Open, Approved
+  issue           String?
+  ticketUpdate    String? // Latest message on the ticket
+  reopenUntil     DateTime?
+  cppFlag         String?
+  productName     String?
+  variation       String?
+  quantity        Int?
+  meeshoProductId String?
+  orderNumber     String?
+  ticketUpdates   ClaimTicketUpdate[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([businessId, id])
+  @@unique([businessId, ticketId])
+  @@index([businessId, subOrderNo])
+  @@index([businessId, orderId])
+}
+
+/// One entry each time an uploaded ticket file shows something new about a claim.
+model ClaimTicketUpdate {
+  id             String      @id @default(cuid())
+  businessId     String      @default("")
+  claimId        String
+  claim          ClaimRecord @relation(fields: [businessId, claimId], references: [businessId, id], onDelete: Cascade)
+  ticketStatus   String
+  status         String
+  message        String?
+  approvedAmount Float       @default(0.0)
+  createdAt      DateTime    @default(now())
+
+  @@index([businessId, claimId])
+}
+
+model ImportBatch {
+  id               String      @id @default(cuid())
+  businessId       String      @default("")
+  business         Business    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  fileName         String
+  fileType         String // EXCEL, ZIP, CLAIMS
+  fileSize         Int         @default(0)
+  totalRows        Int         @default(0)
+  newOrders        Int         @default(0)
+  updatedOrders    Int         @default(0)
+  duplicateRows    Int         @default(0)
+  unknownSkusCount Int         @default(0)
+  status           String      @default("Completed") // Pending, Processing, Completed, Failed
+  notes            String?
+  orders           Order[]
+  rows             ImportRow[]
+  importedAt       DateTime    @default(now())
+
+  @@unique([businessId, id])
+  @@index([businessId, importedAt])
+}
+
+model ImportRow {
+  id         String      @id @default(cuid())
+  businessId String      @default("")
+  batchId    String
+  batch      ImportBatch @relation(fields: [businessId, batchId], references: [businessId, id], onDelete: Cascade)
+  rowNumber  Int
+  subOrderNo String?
+  sku        String?
+  status     String // Success, Updated, Duplicate, Skipped, Error, Mapping Required
+  message    String?
+  rawData    String? // Stored as JSON string
+  createdAt  DateTime    @default(now())
+
+  @@index([businessId, batchId])
+}
+
+model OrderTimeline {
+  id          String   @id @default(cuid())
+  businessId  String   @default("")
+  orderId     String
+  order       Order    @relation(fields: [businessId, orderId], references: [businessId, id], onDelete: Cascade)
+  subOrderNo  String
+  eventType   String // Order Created, Order Dispatched, Order Delivered, Payment Scheduled, Payment Received, Return Initiated, Return Received, Return Inspected, Claim Submitted, Claim Approved, Claim Rejected, Inventory Restocked
+  title       String
+  description String?
+  actor       String   @default("System")
+  timestamp   DateTime @default(now())
+
+  @@index([businessId, orderId])
+}
+
+model MeeshoSyncLog {
+  id             String    @id @default(cuid())
+  businessId     String    @default("")
+  business       Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  syncType       String // MANUAL, SCHEDULED, ORDERS, PAYMENTS, RETURNS, CLAIMS, ALL
+  status         String // RUNNING, SUCCESS, PARTIAL, FAILED
+  startedAt      DateTime  @default(now())
+  completedAt    DateTime?
+  ordersSynced   Int       @default(0)
+  paymentsSynced Int       @default(0)
+  returnsSynced  Int       @default(0)
+  claimsSynced   Int       @default(0)
+  failedCount    Int       @default(0)
+  errorMessage   String?
+  errorDetails   String? // JSON string
+  createdAt      DateTime  @default(now())
+
+  @@index([businessId, startedAt])
+}
+
+/// A bank transfer from Meesho. One transfer covers many orders, so it is never linked to a single order.
+model MeeshoPayout {
+  id             String   @id @default(cuid())
+  businessId     String   @default("")
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  transferId     String // Bank reference (NEFT/UTR)
+  payoutDate     DateTime
+  netAmount      Float
+  netOrderAmount Float?
+  headerAmount   String?
+  createdAt      DateTime @default(now())
+
+  @@unique([businessId, transferId])
+}
+
+/// One shipping label page. Not tied to Order, so labels can arrive before the order is imported.
+model OrderLabel {
+  id         String   @id @default(cuid())
+  businessId String   @default("")
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  subOrderNo String
+  awb        String   @default("") // An exchange has its own AWB, so a sub order can have two labels
+  labelType  String   @default("Original") // Original, Exchange
+  fileName   String
+  pageNumber Int
+  pdf        Bytes
+  uploadedAt DateTime @default(now())
+
+  @@unique([businessId, subOrderNo, awb])
+}
+
+/// Every payment of a sub order. An order can be paid more than once, for example after an approved claim.
+/// Not tied to Order, so a payment is kept even when its order could not be imported.
+model OrderSettlement {
+  id                   String   @id @default(cuid())
+  businessId           String   @default("")
+  business             Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  subOrderNo           String
+  payKey               String // NEFT ID, or DUE while Meesho still owes it
+  part                 Int      @default(0) // Several rows of one sub order inside the same payment
+  paymentDate          String? // YYYY-MM-DD
+  neftId               String?
+  paid                 Boolean  @default(false)
+  amount               Float    @default(0)
+  orderStatus          String   @default("")
+  saleAmount           Float    @default(0)
+  saleReturnAmount     Float    @default(0)
+  shippingCharge       Float    @default(0)
+  returnShippingCharge Float    @default(0)
+  tax                  Float    @default(0)
+  claims               Float    @default(0) // Claims, compensation and recovery
+  reportDate           String // Day of the report this row came from
+  updatedAt            DateTime @default(now()) @updatedAt
+
+  @@unique([businessId, subOrderNo, payKey, part])
+  @@index([businessId, paymentDate])
+}
+
+/// Anyone money is paid to: diaper suppliers, bag and label vendors, transporters.
+model Supplier {
+  id         String    @id @default(cuid())
+  businessId String    @default("")
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  name       String
+  phone      String    @default("")
+  gstin      String    @default("")
+  address    String    @default("")
+  notes      String    @default("")
+  createdAt  DateTime  @default(now())
+  expenses   Expense[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, name])
+}
+
+/// One bill or expense. It can have many items, many part payments and many files.
+model Expense {
+  id              String           @id @default(cuid())
+  businessId      String           @default("")
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  date            String // YYYY-MM-DD
+  category        String
+  supplierId      String?
+  supplier        Supplier?        @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  billNo          String           @default("")
+  gstBill         Boolean          @default(false)
+  ratesIncludeGst Boolean          @default(false)
+  subtotal        Decimal          @default(0) @db.Decimal(12, 2) // Before GST
+  gstAmount       Decimal          @default(0) @db.Decimal(12, 2)
+  otherCharges    Decimal          @default(0) @db.Decimal(12, 2) // Freight, loading, round off
+  total           Decimal          @default(0) @db.Decimal(12, 2)
+  notes           String           @default("")
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  items           ExpenseItem[]
+  payments        ExpensePayment[]
+  files           ExpenseFile[]
+
+  @@unique([businessId, id])
+  @@index([businessId, date])
+  @@index([businessId, supplierId])
+}
+
+model ExpenseItem {
+  id         String  @id @default(cuid())
+  businessId String  @default("")
+  expenseId  String
+  expense    Expense @relation(fields: [businessId, expenseId], references: [businessId, id], onDelete: Cascade)
+  position   Int     @default(0)
+  name       String
+  size       String  @default("")
+  quantity   Decimal @db.Decimal(12, 3)
+  unit       String  @default("Pcs")
+  rate       Decimal @db.Decimal(12, 2)
+  gstPercent Decimal @default(0) @db.Decimal(5, 2)
+  amount     Decimal @db.Decimal(12, 2) // With GST
+
+  @@index([businessId, expenseId])
+}
+
+/// One part payment, for example from Rahul's UPI, Archana's UPI or cash.
+model ExpensePayment {
+  id         String        @id @default(cuid())
+  businessId String        @default("")
+  expenseId  String
+  expense    Expense       @relation(fields: [businessId, expenseId], references: [businessId, id], onDelete: Cascade)
+  date       String // YYYY-MM-DD
+  amount     Decimal       @db.Decimal(12, 2)
+  mode       String // UPI, Cash, Bank Transfer, Card, Cheque
+  paidFrom   String        @default("") // Whose account or wallet
+  reference  String        @default("") // UTR, cheque number
+  notes      String        @default("")
+  createdAt  DateTime      @default(now())
+  files      ExpenseFile[]
+
+  @@unique([businessId, id])
+  @@index([businessId, expenseId])
+  @@index([businessId, date])
+}
+
+/// A GST bill (no paymentId) or a payment screenshot.
+model ExpenseFile {
+  id         String          @id @default(cuid())
+  businessId String          @default("")
+  expenseId  String
+  expense    Expense         @relation(fields: [businessId, expenseId], references: [businessId, id], onDelete: Cascade)
+  paymentId  String?
+  payment    ExpensePayment? @relation(fields: [businessId, paymentId], references: [businessId, id], onDelete: Cascade)
+  name       String
+  mime       String
+  size       Int
+  data       Bytes
+  createdAt  DateTime        @default(now())
+
+  @@index([businessId, expenseId])
+  @@index([businessId, paymentId])
+}

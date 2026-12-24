@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens. Values are RGB channels so Tailwind can apply opacity. */
+@layer base {
+  :root {
+    --canvas: 247 246 248;
+    --surface: 255 255 255;
+    --subtle: 249 250 251;
+
+    --ink: 23 33 43;
+    --ink-2: 93 104 121;
+    --ink-3: 152 162 179;
+
+    --line: 229 233 239;
+    --line-strong: 208 215 225;
+
+    /* Meesho: jamun magenta for actions, mango as a small brand highlight. */
+    --accent: 159 32 137;
+    --accent-strong: 120 22 103;
+    --accent-soft: 252 241 249;
+    --accent-line: 235 200 227;
+    --brand: 87 10 87;
+    --mango: 255 168 38;
+
+    --sidebar: 16 14 19;
+    --sidebar-2: 39 35 45;
+    --sidebar-line: 48 44 55;
+    --sidebar-muted: 181 175 190;
+
+    /* In-progress states, so they never read as a brand action or a loss. */
+    --info: 37 99 166;
+    --info-strong: 28 78 133;
+    --info-soft: 238 244 251;
+    --info-line: 198 217 238;
+
+    --positive: 7 134 109;
+    --positive-strong: 5 104 85;
+    --positive-soft: 236 247 244;
+    --positive-line: 188 225 216;
+
+    --negative: 209 67 67;
+    --negative-strong: 173 45 45;
+    --negative-soft: 253 242 242;
+    --negative-line: 243 207 207;
+
+    --warning: 183 121 31;
+    --warning-strong: 138 88 16;
+    --warning-soft: 254 248 236;
+    --warning-line: 240 220 180;
+
+    --inverse: 44 10 46;
+    --inverse-line: 92 52 94;
+    --inverse-muted: 208 184 209;
+    --inverse-positive: 94 211 180;
+    --inverse-negative: 247 150 150;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-base text-ink antialiased;
+  }
+}
+
+@layer components {
+  /* Figures that must line up in columns. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "cv11" 0;
+  }
+
+  .focus-ring {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1 focus-visible:ring-offset-surface;
+  }
+
+  .scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-ui {
+    animation: none;
+    transition: none;
+  }
+}

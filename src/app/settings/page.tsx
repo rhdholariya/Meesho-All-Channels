@@ -26,7 +26,7 @@ export default function SettingsPage() {
 
   const { business, refresh } = useBusiness();
   const isMeesho = business.platform === "MEESHO";
-  const [activeTab, setActiveTab] = useState<"meesho" | "business">(isMeesho ? "meesho" : "business");
+  const [activeTab, setActiveTab] = useState<"meesho" | "business">("business");
 
   const [settings, setSettings] = useState<any>({
     businessName: business.businessName,
@@ -53,8 +53,8 @@ export default function SettingsPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam === "business") {
-        setActiveTab("business");
+      if (tabParam === "meesho" && isMeesho) {
+        setActiveTab("meesho");
       }
     }
 
@@ -117,8 +117,8 @@ export default function SettingsPage() {
             onChange={setActiveTab}
             className="-mb-px"
             items={[
-              ...(isMeesho ? [{ id: "meesho" as const, label: "Meesho Seller Panel Integration", icon: DownloadCloud }] : []),
               { id: "business", label: "Business Profile & Operational Costs", icon: Building },
+              ...(isMeesho ? [{ id: "meesho" as const, label: "Meesho Seller Panel Integration", icon: DownloadCloud }] : []),
             ]}
           />
         </div>

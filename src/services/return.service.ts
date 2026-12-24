@@ -12,14 +12,7 @@ export interface ReturnInspectionInput {
     | "Missing"
     | "Restocked"
     | "Disposed";
-  productCondition?:
-    | "Good"
-    | "Damaged"
-    | "Used"
-    | "Wrong Product"
-    | "Missing Product"
-    | "Partial Product"
-    | "Not Inspected";
+  productCondition?: string;
   originalProductReceived?: boolean;
   sellableQty: number;
   damagedQty: number;
@@ -342,6 +335,9 @@ export async function processReturnInspection(input: ReturnInspectionInput) {
 
   const order = ret.order;
   const now = new Date();
+  if (input.sellableQty + input.damagedQty + input.missingQty > order.quantity) {
+    throw new Error(`This order has ${order.quantity} ${order.quantity === 1 ? "unit" : "units"}. The sellable, damaged and missing quantities add up to more.`);
+  }
 
   // Any sellable unit counts as recovered value, even when the rest of the parcel was damaged
   const finalStatus = input.sellableQty > 0 ? "Sellable" : input.inspectionStatus;

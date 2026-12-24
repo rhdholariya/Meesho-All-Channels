@@ -2,13 +2,14 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { currentBusinessId } from "@/lib/business-context";
+import { isRealText } from "@/lib/validation";
 import { PLATFORMS, supplierIdOf, wrongBusiness, type Business } from "@/lib/business";
 
 /** A mistake the person can fix. Its message is shown to them. */
 export class BusinessError extends Error {}
 
 export const businessFields = {
-  businessName: z.string().trim().min(1, "Enter the business name").max(120),
+  businessName: z.string().trim().min(1, "Enter the business name").max(120).refine((v) => isRealText(v), "Enter a real business name"),
   supplierId: z
     .string()
     .trim()

@@ -2,9 +2,7 @@ import prisma from "@/lib/prisma";
 import { roundToTwo } from "@/lib/utils";
 
 export interface CreateClaimInput {
-  orderId?: string;
   subOrderNo: string;
-  sku: string;
   claimType: string;
   claimAmount: number;
   submittedDate?: Date;
@@ -115,20 +113,15 @@ export async function getClaimsList(options?: {
 }
 
 export async function createClaim(input: CreateClaimInput) {
-  let orderId = input.orderId;
-  if (!orderId) {
-    const order = await prisma.order.findFirst({
-      where: { subOrderNo: input.subOrderNo },
-    });
-    if (!order) throw new Error(`Order ${input.subOrderNo} not found`);
-    orderId = order.id;
-  }
+  const order = await prisma.order.findFirst({ where: { subOrderNo: input.subOrderNo } });
+  if (!order) throw new Error(`Order ${input.subOrderNo} not found`);
+  const orderId = order.id;
 
   const claim = await prisma.claimRecord.create({
     data: {
       orderId,
       subOrderNo: input.subOrderNo,
-      sku: input.sku,
+      sku: order.supplierSku,
       claimType: input.claimType,
       claimAmount: input.claimAmount,
       submittedDate: input.submittedDate || new Date(),

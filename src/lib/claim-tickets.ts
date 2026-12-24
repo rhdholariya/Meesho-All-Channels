@@ -1,5 +1,7 @@
 /** Reading Meesho's support ticket export ("Supplier-…_Status-all_….csv"). No database access here. */
 
+import { isMessage, isRealText, isSubOrderNo, isTicketId } from "./validation.ts";
+
 export interface TicketRow {
   rowNumber: number;
   ticketId: string;
@@ -100,19 +102,24 @@ export function parseTicketRows(grid: string[][]): { tickets: TicketRow[]; dupli
     const get = (name: string) => (col(name) >= 0 ? clean(cells[col(name)]) : null);
     const ticketId = get("ticket id");
     const subOrderNo = get("suborder number");
-    if (!ticketId || !subOrderNo) {
-      errors.push(`Row ${rowNumber}: ticket ID or sub order number is missing.`);
+    if (isMessage(cells.join(" ")) && !isTicketId(ticketId)) return; // Meesho's "no data" line
+    if (!isTicketId(ticketId) || !isSubOrderNo(subOrderNo)) {
+      errors.push(`Row ${rowNumber}: the ticket ID or sub order number is missing or not valid.`);
       return;
     }
-    if (tickets.has(ticketId)) duplicates++;
+    if (!isRealText(get("ticket status"), 60)) {
+      errors.push(`Row ${rowNumber}: the ticket status is missing.`);
+      return;
+    }
+    if (tickets.has(ticketId!)) duplicates++;
     const lastUpdate = get("last update");
     const approval = parseApproval(lastUpdate);
     const quantity = parseInt(get("qty") ?? "", 10);
-    tickets.set(ticketId, {
+    tickets.set(ticketId!, {
       rowNumber,
-      ticketId,
-      subOrderNo,
-      ticketStatus: get("ticket status") ?? "Open",
+      ticketId: ticketId!,
+      subOrderNo: subOrderNo!,
+      ticketStatus: get("ticket status")!,
       orderNumber: get("order number"),
       sku: get("sku") ?? "",
       productName: get("product name"),

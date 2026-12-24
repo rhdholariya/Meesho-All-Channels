@@ -82,7 +82,7 @@ test("records of two businesses cannot be linked", async () => {
   const category = await runForBusiness(a, () => prisma.productCategory.create({ data: { name: "Diapers", slug: "diapers" } }));
   await assert.rejects(runForBusiness(b, () => prisma.product.create({ data: { sku: "X", name: "X", categoryId: category.id } })), /Foreign key/);
   const supplier = await runForBusiness(a, () => prisma.supplier.create({ data: { name: "Bags" } }));
-  const bill = { date: "2026-12-01", category: "Bags", supplierId: supplier.id };
+  const bill = { date: "2026-12-01", category: "Bags", supplierId: supplier.id, total: 5 };
   await assert.rejects(runForBusiness(b, () => prisma.expense.create({ data: bill })), /Foreign key/);
   const saved = await runForBusiness(a, () =>
     prisma.expense.create({ data: { ...bill, items: { create: [{ name: "Bag", quantity: 1, rate: 5, amount: 5 }] } }, include: { items: true } })

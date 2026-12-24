@@ -47,6 +47,8 @@ Three things keep businesses apart:
 
 New API routes must use `withBusiness`, and new tables need a `businessId`.
 
+**Only valid data:** uploads and forms are checked in `src/lib/validation.ts` and `src/lib/schemas.ts`. The database has its own rules on top (`prisma/migrations/1_valid_data_only`), so junk is refused whichever way it arrives. After adding a migration, run `npm run db:migrate`.
+
 ## Tests
 
 ```powershell

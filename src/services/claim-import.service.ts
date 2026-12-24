@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { randomUUID } from "crypto";
 import type { ClaimRecord, Prisma } from "@prisma/client";
 import prisma, { type Transaction } from "@/lib/prisma";
+import { BusinessError } from "@/services/business.service";
 import { parseCsv, parseTicketRows, resolveClaim, type TicketRow } from "@/lib/claim-tickets";
 
 /** Rows written per transaction. Each transaction either fully applies or not at all. */
@@ -47,6 +48,9 @@ async function readGrid(buffer: Buffer, filename: string): Promise<{ grid: strin
 export async function readClaimTickets(buffer: Buffer, filename: string) {
   const file = await readGrid(buffer, filename);
   const parsed = file && parseTicketRows(file.grid);
+  if (parsed && !parsed.tickets.length) {
+    throw new BusinessError(parsed.errors.length ? `None of the rows in this file can be saved. ${parsed.errors[0]}` : "This file has no claim tickets, so there is nothing to import.");
+  }
   return parsed ? { ...parsed, fileName: file.fileName } : null;
 }
 

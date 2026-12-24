@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { stableOrderBy } from "@/lib/order-by";
 import { roundToTwo } from "@/lib/utils";
+import { parseStatementDate } from "@/lib/validation";
 import { getOrderMoney } from "./payout.service";
 
 export interface RecordPaymentInput {
@@ -536,8 +537,14 @@ export async function reconcileBankStatement(transactions: BankStatementTransact
   };
 
   for (const tx of transactions) {
-    if (!tx.creditAmount || tx.creditAmount <= 0) {
+    if (!Number.isFinite(tx.creditAmount) || tx.creditAmount <= 0) {
       results.skipped++;
+      continue;
+    }
+
+    const date = parseStatementDate(tx.date);
+    if (!date) {
+      results.errors.push(`"${String(tx.date).slice(0, 30)}" is not a valid date. Use a date like 24/12/2026.`);
       continue;
     }
 
@@ -600,7 +607,7 @@ export async function reconcileBankStatement(transactions: BankStatementTransact
         await recordBankPayment({
           orderId: matchedOrder.id,
           amount: credit,
-          paymentDate: new Date(tx.date),
+          paymentDate: date,
           paymentMode: "Bank Statement",
           referenceNo: ref || `STMT-${Date.now()}`,
           notes: `Reconciled from bank statement: ${narration}`,

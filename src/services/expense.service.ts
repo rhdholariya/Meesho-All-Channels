@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
+import { isRealText } from "@/lib/validation";
 import prisma, { type Transaction } from "@/lib/prisma";
 import { calculateBill, paymentState, sumRupees, PAYMENT_MODES } from "@/lib/expenses";
 
@@ -22,7 +23,7 @@ export const expenseSchema = z.object({
   items: z
     .array(
       z.object({
-        name: z.string().trim().min(1, "Every item needs a name").max(200),
+        name: z.string().trim().min(1, "Every item needs a name").max(200).refine((v) => isRealText(v), "Every item needs a real name"),
         size: text(60),
         quantity: z.number().positive("Quantity must be more than 0").max(9_999_999),
         unit: z.string().trim().min(1).max(30),
@@ -50,7 +51,7 @@ export const expenseSchema = z.object({
 export type ExpenseInput = z.infer<typeof expenseSchema>;
 
 export const supplierSchema = z.object({
-  name: z.string().trim().min(1, "Enter the supplier's name").max(120),
+  name: z.string().trim().min(1, "Enter the supplier's name").max(120).refine((v) => isRealText(v), "Enter the supplier's real name"),
   phone: text(20),
   gstin: z.string().trim().toUpperCase().default("").refine((v) => !v || /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(v), "This GSTIN is not valid"),
   address: text(300),

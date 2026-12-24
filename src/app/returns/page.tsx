@@ -467,7 +467,7 @@ export default function ReturnsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subOrderNo: newClaimSubOrderNo.trim(),
-          sku: newClaimSku.trim() || "GENERAL_SKU",
+          sku: newClaimSku.trim() || undefined,
           claimType: newClaimType,
           claimAmount: Number(newClaimAmount),
           claimReference: `CLM-${Date.now().toString().slice(-6)}`,

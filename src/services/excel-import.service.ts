@@ -6,6 +6,8 @@ import type { Prisma } from "@prisma/client";
 import prisma, { type Transaction } from "@/lib/prisma";
 import { safeNumber, roundToTwo } from "@/lib/utils";
 import { indiaToday } from "@/lib/payout-status";
+import { isMessage, isSubOrderNo, reportRowProblem } from "@/lib/validation";
+import { BusinessError } from "@/services/business.service";
 import { DUE, fullyPaid, isEarlierPayment, mergeSettlements, numberParts, paymentOf, reportDateOf, settlementDate, type SettlementRow } from "@/lib/settlements";
 
 export interface ImportPreviewResult {
@@ -17,6 +19,8 @@ export interface ImportPreviewResult {
   unknownSkus: string[];
   existingSubOrdersCount: number;
   newSubOrdersCount: number;
+  /** Rows that will not be saved, and why. */
+  errors: string[];
 }
 
 export interface ImportExecutionResult {
@@ -90,6 +94,16 @@ function parseExcelDate(val: any): Date | null {
   return null;
 }
 
+/** Refuses a report with nothing to save, so it leaves no trace in the import history. */
+function refuseEmpty(savable: number, errors: string[]) {
+  if (savable) return;
+  throw new BusinessError(
+    errors.length
+      ? `None of the ${errors.length} rows in this file can be saved. ${errors[0]}`
+      : "This report has no orders for its dates, so there is nothing to import."
+  );
+}
+
 /**
  * Previews the Excel/ZIP file before importing
  */
@@ -155,11 +169,28 @@ export async function previewExcelImport(
   const foundSkus = new Set<string>();
   const foundSubOrders = new Set<string>();
 
+  const errors: string[] = [];
+
   // Iterate rows starting from data rows
   worksheet.eachRow((row, rowNumber) => {
     if (rowNumber < startDataRowIndex) return;
     const subOrderNo = String(row.getCell(subOrderCol).value || "").trim();
-    if (!subOrderNo) return;
+    if (!subOrderNo || isMessage(subOrderNo)) return;
+    const problem = reportRowProblem({
+      subOrderNo,
+      orderDate: parseExcelDate(row.getCell(orderDateCol).value),
+      productName: row.getCell(productNameCol).value,
+      sku: row.getCell(skuCol).value,
+      status: row.getCell(statusCol).value,
+      quantity: row.getCell(qtyCol).value,
+      listingPrice: row.getCell(priceCol).value,
+      settlement: row.getCell(settlementCol).value,
+      paymentDate: row.getCell(paymentDateCol).value,
+    });
+    if (problem) {
+      errors.push(`Row ${rowNumber}: ${problem}.`);
+      return;
+    }
 
     foundSubOrders.add(subOrderNo);
     const sku = String(row.getCell(skuCol).value || "").trim();
@@ -181,6 +212,8 @@ export async function previewExcelImport(
       });
     }
   });
+
+  refuseEmpty(foundSubOrders.size, errors);
 
   // Check known SKUs in database
   const existingProducts = await prisma.product.findMany({
@@ -216,6 +249,7 @@ export async function previewExcelImport(
     unknownSkus,
     existingSubOrdersCount,
     newSubOrdersCount,
+    errors,
   };
 }
 
@@ -556,16 +590,8 @@ export async function executeExcelImport(
     throw new Error(`Sheet ${targetSheetName} not found.`);
   }
 
-  // 1. Create ImportBatch record
-  const batch = await prisma.importBatch.create({
-    data: {
-      fileName: extractedFileName,
-      fileType: filename.toLowerCase().endsWith(".zip") ? "ZIP" : "EXCEL",
-      fileSize: buffer.length,
-      status: "Processing",
-      notes: options?.notes,
-    },
-  });
+  // Saved further down, once the file is known to have orders
+  const batch = { id: randomUUID() };
 
   // Pre-load all products to quickly match SKUs
   const allProducts = await prisma.product.findMany();
@@ -583,8 +609,8 @@ export async function executeExcelImport(
   const processedInThisFile = new Set<string>();
   const recordRowError = (rowNumber: number, subOrderNo: string, err: any) => {
     const message = err?.message || "Failed to process row.";
-    errors.push(`Row ${rowNumber} (${subOrderNo}): ${message}`);
-    extraRows.push({ batchId: batch.id, rowNumber, subOrderNo, status: "Error", message });
+    errors.push(isSubOrderNo(subOrderNo) ? `Row ${rowNumber} (${subOrderNo}): ${message}` : `Row ${rowNumber}: ${message}`);
+    extraRows.push({ batchId: batch.id, rowNumber, subOrderNo: isSubOrderNo(subOrderNo) ? subOrderNo : null, status: "Error", message });
   };
 
   // Detect header row dynamically
@@ -644,9 +670,25 @@ export async function executeExcelImport(
   for (let rowNumber = startDataRowIndex; rowNumber <= worksheet.rowCount; rowNumber++) {
     const row = worksheet.getRow(rowNumber);
     const subOrderNo = String(row.getCell(subOrderCol).value || "").trim();
-    if (!subOrderNo) continue;
+    if (!subOrderNo || isMessage(subOrderNo)) continue;
 
     totalRows++;
+
+    const problem = reportRowProblem({
+      subOrderNo,
+      orderDate: parseExcelDate(row.getCell(orderDateCol).value),
+      productName: row.getCell(productNameCol).value,
+      sku: row.getCell(skuCol).value,
+      status: row.getCell(statusCol).value,
+      quantity: row.getCell(qtyCol).value,
+      listingPrice: row.getCell(priceCol).value,
+      settlement: row.getCell(settlementCol).value,
+      paymentDate: row.getCell(paymentDateCol).value,
+    });
+    if (problem) {
+      recordRowError(rowNumber, subOrderNo, new Error(problem + "."));
+      continue;
+    }
 
     if (hasSettlements) {
       const amountAt = (column: number) => roundToTwo(safeNumber(row.getCell(column).value, 0.0));
@@ -684,11 +726,11 @@ export async function executeExcelImport(
 
     try {
       const orderDateRaw = row.getCell(orderDateCol).value;
-      const orderDate = parseExcelDate(orderDateRaw) || new Date();
+      const orderDate = parseExcelDate(orderDateRaw)!; // checked above
       const dispatchDate = parseExcelDate(row.getCell(dispatchDateCol).value);
 
-      const productName = String(row.getCell(productNameCol).value || "Unnamed Product").trim();
-      const supplierSku = String(row.getCell(skuCol).value || "UNKNOWN").trim();
+      const productName = String(row.getCell(productNameCol).value).trim();
+      const supplierSku = String(row.getCell(skuCol).value).trim();
       const catalogId = row.getCell(catalogCol).value ? String(row.getCell(catalogCol).value).trim() : null;
       const orderSource = row.getCell(sourceCol).value ? String(row.getCell(sourceCol).value).trim() : "Organic";
       
@@ -704,7 +746,7 @@ export async function executeExcelImport(
       const transactionId = row.getCell(transIdCol).value ? String(row.getCell(transIdCol).value).trim() : null;
       
       const paymentDateRaw = row.getCell(paymentDateCol).value;
-      const paymentDateStr = paymentDateRaw ? String(paymentDateRaw).trim() : "unscheduled";
+      const paymentDateStr = settlementDate(paymentDateRaw) ?? "unscheduled";
       let expectedSettlement = roundToTwo(safeNumber(row.getCell(settlementCol).value, 0.0));
       if (expectedSettlement === 0 && listingPrice > 0 && reasonCol > 0) {
         // Pure orders CSV without settlement breakdown: default expected settlement to ~85% of listing price
@@ -770,6 +812,18 @@ export async function executeExcelImport(
       recordRowError(rowNumber, subOrderNo, rowErr);
     }
   }
+
+  refuseEmpty(parsedRows.length, errors);
+  await prisma.importBatch.create({
+    data: {
+      id: batch.id,
+      fileName: extractedFileName,
+      fileType: filename.toLowerCase().endsWith(".zip") ? "ZIP" : "EXCEL",
+      fileSize: buffer.length,
+      status: "Processing",
+      notes: options?.notes,
+    },
+  });
 
   const settlements = new Map<string, SettlementRow[]>();
   for (const row of numberParts(settlementRows)) settlements.set(row.subOrderNo, [...(settlements.get(row.subOrderNo) ?? []), row]);

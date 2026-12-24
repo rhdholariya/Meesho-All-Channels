@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { isRealText } from "@/lib/validation";
 import type { CompletedPaymentRecord } from "./meesho-browser.service";
 
 /**
@@ -11,7 +12,7 @@ export async function recordMeeshoPayouts(payments: CompletedPaymentRecord[]) {
   const data = [];
   for (const p of payments) {
     const payoutDate = new Date(p.date_iso || p.date);
-    if (!p.transferId || !Number.isFinite(p.netAmount) || isNaN(payoutDate.getTime())) {
+    if (!isRealText(p.transferId, 80) || !Number.isFinite(p.netAmount) || isNaN(payoutDate.getTime())) {
       errors.push(`Payout skipped, missing or invalid data: ${p.transferId || "no transfer ID"} (${p.date})`);
       continue;
     }

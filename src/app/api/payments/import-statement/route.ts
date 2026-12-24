@@ -28,7 +28,7 @@ export const POST = withBusiness(async (req: NextRequest) => {
 
           if (!isNaN(creditAmount) && creditAmount > 0) {
             transactions.push({
-              date: date || new Date(),
+              date,
               narration,
               referenceNo,
               creditAmount,

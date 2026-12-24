@@ -59,3 +59,6 @@ prisma/*.db-journal
 .env*
 
 !.env.example
+
+# Copies of removed rows (real business records)
+/backups/

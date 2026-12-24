@@ -384,7 +384,7 @@ export default function ImportPage() {
             >
               Processed <strong>{formatNumber(importResult.totalRows)}</strong> rows: added <strong>{formatNumber(importResult.newOrders)}</strong> new
               orders and updated <strong>{formatNumber(importResult.updatedOrders)}</strong> existing orders.
-              {importResult.errors?.length > 0 && ` ${importResult.errors.length} rows had errors.`}
+              {importResult.errors?.length > 0 && ` ${importResult.errors.length} rows were not saved: ${importResult.errors[0]}`}
             </Alert>
           )}
 
@@ -435,7 +435,7 @@ export default function ImportPage() {
                 />
               </MetricGroup>
               )}
-              {isClaims && previewData.errors.length > 0 && (
+              {previewData.errors?.length > 0 && (
                 <p className="border-t border-line px-4 py-2.5 text-sm text-warning">
                   {previewData.errors.length} rows will be skipped: {previewData.errors[0]}
                 </p>

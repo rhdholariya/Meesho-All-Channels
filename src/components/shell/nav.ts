@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, Calculator, CreditCard, History, LayoutDashboard, Package, ReceiptIndianRupee, RotateCcw, Settings,
+  AlertTriangle, ArrowDownWideNarrow, Calculator, CreditCard, History, LayoutDashboard, Package, ReceiptIndianRupee, RotateCcw, Settings,
   ShoppingBag, type LucideIcon,
 } from "lucide-react";
 
@@ -24,6 +24,8 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { name: "Import History", href: "/import", icon: History },
     ],
   },
+  // Works the same whichever business is selected
+  { label: "Tools for all businesses", items: [{ name: "Label Sorter", href: "/label-sorter", icon: ArrowDownWideNarrow }] },
   { label: "Configuration", items: [{ name: "Settings", href: "/settings", icon: Settings }] },
 ];
 

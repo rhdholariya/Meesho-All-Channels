@@ -197,11 +197,17 @@ export default function LabelSorterPage() {
   const busyRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [result, setResult] = useState<(SortedLabels & { url: string }) | null>(null);
+  const [result, setResult] = useState<(SortedLabels & { url: string; rollUrl: string | null }) | null>(null);
   const [error, setError] = useState("");
 
   // Frees the finished PDF when it is replaced or the page is left
-  useEffect(() => () => void (result && URL.revokeObjectURL(result.url)), [result]);
+  useEffect(
+    () => () => {
+      if (result) URL.revokeObjectURL(result.url);
+      if (result?.rollUrl) URL.revokeObjectURL(result.rollUrl);
+    },
+    [result]
+  );
 
   const busySaving = !!saving?.progress;
   useEffect(() => {
@@ -236,7 +242,7 @@ export default function LabelSorterPage() {
     try {
       const { sortLabels } = await import("@/lib/label-sort-pdf");
       const sorted = await sortLabels(files, businesses, (done, total) => setProgress({ done, total }));
-      setResult({ ...sorted, url: URL.createObjectURL(sorted.pdf) });
+      setResult({ ...sorted, url: URL.createObjectURL(sorted.pdf), rollUrl: sorted.roll && URL.createObjectURL(sorted.roll.pdf) });
       setProgress(null);
       await save(sorted.labels);
     } catch (e: any) {
@@ -314,15 +320,38 @@ export default function LabelSorterPage() {
                   <p className="font-semibold">{formatNumber(plan.labels)} labels sorted</p>
                   <p className="truncate text-ink-2" title={result.fileName}>{result.fileName}, {formatNumber(result.pages)} pages</p>
                 </div>
-                <a
-                  href={result.url}
-                  download={result.fileName}
-                  className="focus-ring inline-flex h-9 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-surface hover:bg-accent-strong"
-                >
-                  <Download className="h-4 w-4" aria-hidden />
-                  Download sorted PDF
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  {result.roll && result.rollUrl && (
+                    <a
+                      href={result.rollUrl}
+                      download={result.roll.fileName}
+                      className="focus-ring inline-flex h-9 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-surface hover:bg-accent-strong"
+                    >
+                      <Download className="h-4 w-4" aria-hidden />
+                      Download for 3 x 5 roll
+                    </a>
+                  )}
+                  <a
+                    href={result.url}
+                    download={result.fileName}
+                    className={cn(
+                      "focus-ring inline-flex h-9 items-center gap-2 rounded-md px-4 text-sm font-medium",
+                      result.roll ? "border border-line-strong bg-surface hover:bg-subtle" : "bg-accent text-surface hover:bg-accent-strong"
+                    )}
+                  >
+                    <Download className="h-4 w-4" aria-hidden />
+                    {result.roll ? "Full label with invoice" : "Download sorted PDF"}
+                  </a>
+                </div>
               </div>
+              {result.roll ? (
+                <p className="text-sm text-ink-2">
+                  For the 3 x 5 roll, each label is cut before its tax invoice and turned sideways to fill the page. Print it on 75 x 125 mm paper.
+                  {result.roll.unchanged.length > 0 && ` ${result.roll.unchanged.length === 1 ? "Page" : "Pages"} ${result.roll.unchanged.slice(0, 15).join(", ")}${result.roll.unchanged.length > 15 ? " and more" : ""} could not be cut, so the whole page is there.`}
+                </p>
+              ) : (
+                <Alert tone="warning" title="The 3 x 5 roll PDF could not be made">Print the sorted PDF as before. Nothing else is affected.</Alert>
+              )}
               {plan.attention.length > 0 && (
                 <Alert tone="warning" title={`Check ${plan.attention.length} ${plan.attention.length === 1 ? "label" : "labels"} by hand`}>
                   <ul className="list-disc pl-4">

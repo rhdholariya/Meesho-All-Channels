@@ -10,7 +10,7 @@ Started as a copy of the Ruhi Enterprise app, which stays unchanged in its own f
 - **Uploading:** choose the business in "Upload to business". A Meesho report whose supplier ID (the number in its file name) belongs to another business is refused. If a business has no supplier ID yet, its first report sets it.
 - **Flipkart:** a Flipkart business can have products, expenses and settings, but Flipkart reports and labels cannot be read yet.
 
-- **Label Sorter:** a tool for all businesses. It puts a Meesho label PDF into packing order (rules in `src/lib/label-sort.ts`) in the browser. Each label is then saved with its order, in the business whose GSTIN is on the label (`src/lib/label-owner.ts`). A label whose order is not imported yet waits, and shows on the order once its report is uploaded. The uploaded PDF itself is not kept.
+- **Label Sorter:** a tool for all businesses. It puts a Meesho label PDF into packing order (rules in `src/lib/label-sort.ts`) in the browser. Each label is then saved with its order, in the business whose GSTIN is on the label (`src/lib/label-owner.ts`). A label whose order is not imported yet waits, and shows on the order once its report is uploaded. The uploaded PDF itself is not kept. It also makes a PDF for a 75 x 125 mm roll: Meesho's label cut before its tax invoice, enlarged and turned sideways (`src/lib/label-fit.ts`).
 
 ## First setup
 

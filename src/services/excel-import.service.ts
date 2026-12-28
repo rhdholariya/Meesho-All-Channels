@@ -297,6 +297,8 @@ export interface ParsedRow {
   orderNotes: string | null;
   paymentStatus: string;
   returnStatus: string;
+  /** False for a report that lists no money, such as Flipkart's orders report. */
+  carriesMoney?: boolean;
 }
 
 /** Rows written per transaction. Each transaction either fully applies or not at all. */
@@ -331,7 +333,7 @@ export async function writeImportChunk(rows: ParsedRow[], batchId: string, settl
     let updated = 0;
 
     for (const parsed of rows) {
-      const { rowNumber, subOrderNo, orderDate, dispatchDate, productName, supplierSku, catalogId, orderSource, liveOrderStatus, productGst, listingPrice, quantity, transactionId, paymentDateStr, expectedSettlement, priceType, totalSaleAmount, totalSaleReturnAmount, fixedFee, warehousingFee, returnPremium, returnPremiumOfReturn, meeshoCommissionPercentage, meeshoCommission, meeshoGoldFee, meeshoMallFee, returnShippingCharge, shippingCharge, netOtherServiceCharges, gstOnNetOtherCharges, tcs, tds, compensation, claims, recovery, compensationReason, claimsReason, recoveryReason, matchedProduct, productId, orderNotes, paymentStatus, returnStatus } = parsed;
+      const { rowNumber, subOrderNo, orderDate, dispatchDate, productName, supplierSku, catalogId, orderSource, liveOrderStatus, productGst, listingPrice, quantity, transactionId, paymentDateStr, expectedSettlement, priceType, totalSaleAmount, totalSaleReturnAmount, fixedFee, warehousingFee, returnPremium, returnPremiumOfReturn, meeshoCommissionPercentage, meeshoCommission, meeshoGoldFee, meeshoMallFee, returnShippingCharge, shippingCharge, netOtherServiceCharges, gstOnNetOtherCharges, tcs, tds, compensation, claims, recovery, compensationReason, claimsReason, recoveryReason, matchedProduct, productId, orderNotes, paymentStatus, returnStatus, carriesMoney } = parsed;
       const existing = orderBySub.get(subOrderNo);
       const orderId = existing?.id ?? randomUUID();
       const existingReturn = returnByOrder.get(orderId);
@@ -342,33 +344,46 @@ export async function writeImportChunk(rows: ParsedRow[], batchId: string, settl
 
         // An older report adds its payment to the history, but must not undo a later one.
         const earlier = isEarlierPayment(existing, { transactionId, paymentDate: paymentDateStr });
+        // Flipkart splits its reports: the orders one lists no money at all. Saving its
+        // zeros would wipe a settlement an earlier payment report had already recorded,
+        // so a row that carries no money only updates what it actually knows.
+        const money = carriesMoney !== false
+          ? {
+              expectedSettlement,
+              paymentDate: paymentDateStr,
+              paymentStatus:
+                existing.actualSettlement >= expectedSettlement && expectedSettlement > 0
+                  ? "Received"
+                  : existing.actualSettlement > 0
+                  ? "Partially Received"
+                  : paymentStatus,
+              actualSettlement: existing.actualSettlement,
+              transactionId: transactionId || existing.transactionId,
+              priceType,
+              totalSaleAmount,
+              totalSaleReturnAmount,
+              returnShippingCharge,
+              shippingCharge,
+              tcs,
+              tds,
+              compensation,
+              claims,
+              recovery,
+              compensationReason,
+              claimsReason,
+              recoveryReason,
+            }
+          : {};
+
         if (!earlier) await tx.order.update({
           where: { id: existing.id },
           data: {
             liveOrderStatus,
-            expectedSettlement,
-            paymentDate: paymentDateStr,
-            paymentStatus:
-              existing.actualSettlement >= expectedSettlement && expectedSettlement > 0
-                ? "Received"
-                : existing.actualSettlement > 0
-                ? "Partially Received"
-                : paymentStatus,
-            actualSettlement: existing.actualSettlement,
-            transactionId: transactionId || existing.transactionId,
-            priceType,
-            totalSaleAmount,
-            totalSaleReturnAmount,
-            returnShippingCharge,
-            shippingCharge,
-            tcs,
-            tds,
-            compensation,
-            claims,
-            recovery,
-            compensationReason,
-            claimsReason,
-            recoveryReason,
+            ...money,
+            // The orders report is the only one that knows these, so it always fills them in.
+            ...(dispatchDate && { dispatchDate }),
+            ...(productName && { productName }),
+            ...(catalogId && { catalogId }),
             notes: updatedNotes,
             // An order that has now come back. A status already set is never replaced.
             ...(returnStatus !== "None" && (existing.returnStatus ?? "None") === "None" && {

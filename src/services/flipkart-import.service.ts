@@ -103,6 +103,8 @@ function toParsedRow(row: FlipkartRow, report: FlipkartReport, productId: string
     orderNotes: matched ? null : "SKU Mapping Required",
     paymentStatus: paid ? "Received" : row.paymentDay ? "Scheduled" : "Pending",
     returnStatus: row.returnStatus,
+    // The orders report has no money in it; only the payment reports do.
+    carriesMoney: row.hasMoney,
   };
 }
 
@@ -127,6 +129,23 @@ function toSettlementRow(row: FlipkartRow, report: FlipkartReport, reportDate: s
   };
 }
 
+/**
+ * Which spelling of a row's SKU this business actually sells. The orders report writes
+ * "SKU:ROOC_1" where the payment reports write "ROOC_1", so both are offered and whichever
+ * matches a product wins. Preview and import must agree here, or a file the import would
+ * accept gets refused before it is ever read.
+ */
+function resolveSku(options: string[], products: Map<string, { id: string }>) {
+  const hit = options.find((s) => products.has(s.trim().toLowerCase()));
+  return { sku: hit ?? options[0] ?? "", productId: hit ? products.get(hit.trim().toLowerCase())!.id : null };
+}
+
+/** The products of this business, by SKU in lower case. */
+async function productsBySku() {
+  const products = await prisma.product.findMany({ select: { id: true, sku: true } });
+  return new Map(products.map((p) => [p.sku.trim().toLowerCase(), p]));
+}
+
 export async function previewFlipkartImport(buffer: Buffer, fileName: string): Promise<ImportPreviewResult & { flipkartReport: FlipkartReport }> {
   const found = await readFlipkartReport(buffer, fileName);
   if (!found) throw new BusinessError("This file is not a Flipkart orders, settlement or returns report.");
@@ -135,7 +154,9 @@ export async function previewFlipkartImport(buffer: Buffer, fileName: string): P
   if (report === "RETURNS") return { flipkartReport: report, ...(await previewReturns(table, workbook)) };
 
   const errors: string[] = [];
-  const skus = new Set<string>();
+  const products = await productsBySku();
+  const identified = new Set<string>();
+  const unknown = new Set<string>();
   const subOrders = new Set<string>();
   const previewRows: any[] = [];
 
@@ -146,7 +167,9 @@ export async function previewFlipkartImport(buffer: Buffer, fileName: string): P
       continue;
     }
     subOrders.add(row.subOrderNo);
-    skus.add(row.sku);
+    const resolved = resolveSku(row.skuOptions, products);
+    row.sku = resolved.sku;
+    (resolved.productId ? identified : unknown).add(resolved.sku);
     if (previewRows.length < 10) {
       previewRows.push({
         rowNumber: row.rowNumber,
@@ -166,10 +189,9 @@ export async function previewFlipkartImport(buffer: Buffer, fileName: string): P
 
   refuseEmpty(subOrders.size, errors);
 
-  const known = await knownSkus(Array.from(skus));
-  await checkSkusBelongHere(Array.from(skus), await prisma.product.count(), known);
-  const identifiedSkus = Array.from(skus).filter((s) => known.has(s.toLowerCase()));
-  const unknownSkus = Array.from(skus).filter((s) => !known.has(s.toLowerCase()));
+  await checkSkusBelongHere(Array.from(unknown), products.size, identified);
+  const identifiedSkus = Array.from(identified);
+  const unknownSkus = Array.from(unknown);
 
   const existing = await prisma.order.findMany({
     where: { subOrderNo: { in: Array.from(subOrders) } },
@@ -352,14 +374,6 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
   };
 }
 
-/** SKUs this business already sells, in lower case. */
-async function knownSkus(skus: string[]) {
-  if (!skus.length) return new Set<string>();
-  const products = await prisma.product.findMany({ select: { sku: true } });
-  const all = new Set(products.map((p) => p.sku.trim().toLowerCase()));
-  return new Set(skus.filter((s) => all.has(s.trim().toLowerCase())).map((s) => s.toLowerCase()));
-}
-
 /**
  * Stops a report going into the wrong Flipkart business. Flipkart puts no seller ID in its
  * files, so the SKUs stand in for one: a business that already has a catalogue must
@@ -389,8 +403,7 @@ export async function executeFlipkartImport(
   const batch = { id: randomUUID() };
   const reportDate = flipkartReportDate(extractedFileName, indiaToday());
 
-  const products = await prisma.product.findMany({ select: { id: true, sku: true } });
-  const productBySku = new Map(products.map((p) => [p.sku.trim().toLowerCase(), p]));
+  const productBySku = await productsBySku();
 
   const parsedRows: ParsedRow[] = [];
   const settlementRows: Omit<SettlementRow, "part">[] = [];
@@ -431,19 +444,18 @@ export async function executeFlipkartImport(
     }
     seen.add(row.subOrderNo);
 
-    // "SKU:ROOC_1" and "ROOC_1" are both tried, and the spelling that matches a product wins.
-    const match = row.skuOptions.map((s: string) => productBySku.get(s.trim().toLowerCase())).find(Boolean);
-    if (match) row.sku = row.skuOptions.find((s: string) => productBySku.get(s.trim().toLowerCase()))!;
-    else unknownSkusSet.add(row.sku);
+    const resolved = resolveSku(row.skuOptions, productBySku);
+    row.sku = resolved.sku;
+    if (!resolved.productId) unknownSkusSet.add(resolved.sku);
 
-    parsedRows.push(toParsedRow(row, report, match?.id ?? null, !!match));
+    parsedRows.push(toParsedRow(row, report, resolved.productId, !!resolved.productId));
   }
 
   refuseEmpty(parsedRows.length, errors);
   await checkSkusBelongHere(
     Array.from(unknownSkusSet),
-    products.length,
-    new Set(parsedRows.filter((r) => r.productId).map((r) => r.supplierSku.toLowerCase()))
+    productBySku.size,
+    new Set(parsedRows.filter((r) => r.productId).map((r) => r.supplierSku))
   );
 
   await prisma.importBatch.create({

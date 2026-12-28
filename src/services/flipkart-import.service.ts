@@ -29,76 +29,16 @@ import {
   type ImportPreviewResult,
   type ParsedRow,
 } from "@/services/excel-import.service";
+import { flipkartReportDate, isFlipkartOrderItemId, type FlipkartReport } from "@/lib/flipkart";
 import {
-  cleanCell,
-  flipkartDate,
-  flipkartDay,
-  flipkartReportDate,
-  isFlipkartOrderItemId,
-  money,
-  normalizeHeader,
-  orderItemId,
-  orderStatusOf,
-  returnStageOf,
-  returnTypeOf,
-  skuCandidates,
-  type FlipkartReport,
-} from "@/lib/flipkart";
-
-/** Rows written per transaction, matching the Meesho import. */
-const IMPORT_CHUNK_SIZE = 100;
-
-/** A sheet whose headings have been found, so a column can be read by name. */
-interface Table {
-  sheet: ExcelJS.Worksheet;
-  /** Normalised heading -> column number. */
-  columns: Map<string, number>;
-  firstDataRow: number;
-}
-
-/**
- * Finds the heading row. The payment reports put a group heading on row 1, the real
- * headings on row 2 and a few sub-headings on row 3, so their data starts on row 4.
- * The orders report has one heading row and starts on row 2.
- */
-function readTable(sheet: ExcelJS.Worksheet): Table | null {
-  for (let r = 1; r <= Math.min(5, sheet.rowCount); r++) {
-    const columns = new Map<string, number>();
-    sheet.getRow(r).eachCell((cell, col) => {
-      const name = normalizeHeader(cell.value);
-      if (name && !columns.has(name)) columns.set(name, col);
-    });
-    const isPaymentHeader = columns.has("order item id") && columns.has("bank settlement value");
-    const isOrderHeader = columns.has("order item id") && columns.has("order item status");
-    const isReturnHeader = columns.has("order item id") && columns.has("return id");
-    if (isPaymentHeader) return { sheet, columns, firstDataRow: r + 2 };
-    if (isOrderHeader || isReturnHeader) return { sheet, columns, firstDataRow: r + 1 };
-  }
-  return null;
-}
-
-/** Which Flipkart report this is, or null when the file is not one. */
-export function detectFlipkartReport(workbook: ExcelJS.Workbook): { report: FlipkartReport; table: Table } | null {
-  const sheets = workbook.worksheets;
-  const names = sheets.map((s) => s.name.toLowerCase());
-
-  // The payment reports both call their main sheet "Orders" and carry many more besides.
-  const ordersSheet = sheets.find((s) => s.name.toLowerCase() === "orders") ?? sheets[0];
-  if (!ordersSheet) return null;
-  const table = readTable(ordersSheet) ?? sheets.map(readTable).find(Boolean) ?? null;
-  if (!table) return null;
-
-  const has = (name: string) => table.columns.has(name);
-  if (has("bank settlement value")) {
-    // Settled Transactions leads with the NEFT ID; Outstanding leads with the due date.
-    const report: FlipkartReport = has("neft id") ? "SETTLED" : "OUTSTANDING";
-    return { report, table };
-  }
-  if (has("order item status") && has("product title")) return { report: "ORDERS", table };
-  if (has("return id") && (has("return status") || has("return type"))) return { report: "RETURNS", table };
-  if (names.includes("orders")) return { report: "OUTSTANDING", table };
-  return null;
-}
+  dataRows,
+  detectFlipkartReport,
+  returnRows,
+  rowProblem,
+  type FlipkartRow,
+  type ReturnRow,
+  type Table,
+} from "@/lib/flipkart-report";
 
 /** Opens a Flipkart file, whatever it is called, or returns null when it is not one. */
 export async function readFlipkartReport(buffer: Buffer, fileName: string) {
@@ -107,126 +47,8 @@ export async function readFlipkartReport(buffer: Buffer, fileName: string) {
   return found && { ...found, workbook, extractedFileName };
 }
 
-/** Reads one cell by its heading. */
-const cellOf = (table: Table, row: ExcelJS.Row, heading: string) => {
-  const col = table.columns.get(heading);
-  return col ? row.getCell(col).value : null;
-};
-
-/** The first heading of these that the report has. */
-const firstOf = (table: Table, row: ExcelJS.Row, headings: string[]) => {
-  for (const heading of headings) {
-    const col = table.columns.get(heading);
-    if (col) return row.getCell(col).value;
-  }
-  return null;
-};
-
-interface FlipkartRow {
-  rowNumber: number;
-  subOrderNo: string;
-  orderId: string;
-  orderDate: Date | null;
-  dispatchDate: Date | null;
-  productName: string;
-  sku: string;
-  skuOptions: string[];
-  catalogId: string | null;
-  liveOrderStatus: string;
-  quantity: number;
-  productGst: number;
-  saleAmount: number;
-  settlement: number;
-  commission: number;
-  commissionRate: number;
-  fixedFee: number;
-  collectionFee: number;
-  pickAndPackFee: number;
-  shippingFee: number;
-  reverseShippingFee: number;
-  otherFees: number;
-  gstOnFees: number;
-  tcs: number;
-  tds: number;
-  refund: number;
-  protectionFund: number;
-  neftId: string | null;
-  paymentDay: string | null;
-  returnStatus: string;
-  returnStage: string | null;
-  returnReason: string | null;
-  courierName: string | null;
-  awbNumber: string | null;
-  hasMoney: boolean;
-}
-
-/** Why a Flipkart row cannot be saved, or null when it is fine. */
-function rowProblem(row: FlipkartRow): string | null {
-  if (!isFlipkartOrderItemId(row.subOrderNo)) return `"${row.subOrderNo.slice(0, 40)}" is not an Order item ID`;
-  if (!row.orderDate) return "The order date is missing or not a date";
-  if (!row.sku) return "The seller SKU is missing";
-  if (row.quantity < 1 || row.quantity > 1000) return "The quantity is not valid";
-  return null;
-}
-
-/** Reads one row of a Flipkart orders or payment report. */
-function readRow(table: Table, report: FlipkartReport, rowNumber: number): FlipkartRow | null {
-  const row = table.sheet.getRow(rowNumber);
-  const subOrderNo = orderItemId(firstOf(table, row, ["order item id"]));
-  if (!subOrderNo) return null;
-
-  const isPayment = report === "SETTLED" || report === "OUTSTANDING";
-  const skuRaw = firstOf(table, row, ["seller sku", "sku"]);
-  const options = skuCandidates(skuRaw);
-  const quantityRaw = money(cellOf(table, row, "quantity"));
-  const saleAmount = money(firstOf(table, row, ["sale amount"]));
-  const quantity = Math.max(1, Math.round(quantityRaw || 1));
-
-  const otherFees = roundToTwo(
-    ["no cost emi fee reimbursement", "installation fee", "tech visit fee", "uninstallation & packaging fee", "customer add-ons amount recovery", "franchise fee", "shopsy marketing fee", "product cancellation fee"]
-      .reduce((sum, name) => sum + money(cellOf(table, row, name)), 0)
-  );
-
-  const returnType = returnTypeOf(cellOf(table, row, "return type"), cellOf(table, row, "item return status"));
-
-  return {
-    rowNumber,
-    subOrderNo,
-    orderId: cleanCell(cellOf(table, row, "order id")),
-    orderDate: flipkartDate(firstOf(table, row, ["order date"])),
-    dispatchDate: flipkartDate(firstOf(table, row, ["dispatch date", "dispatched date"])),
-    productName: cleanCell(firstOf(table, row, ["product title", "product"])),
-    sku: options[0] ?? "",
-    skuOptions: options,
-    catalogId: cleanCell(cellOf(table, row, "fsn")) || null,
-    liveOrderStatus: orderStatusOf(firstOf(table, row, ["order item status", "item return status"])),
-    quantity,
-    productGst: Math.abs(money(cellOf(table, row, "item gst rate"))) || 5,
-    saleAmount: roundToTwo(saleAmount),
-    settlement: roundToTwo(money(cellOf(table, row, "bank settlement value"))),
-    commission: roundToTwo(money(cellOf(table, row, "commission"))),
-    commissionRate: money(cellOf(table, row, "commission rate")),
-    fixedFee: roundToTwo(money(cellOf(table, row, "fixed fee"))),
-    collectionFee: roundToTwo(money(cellOf(table, row, "collection fee"))),
-    pickAndPackFee: roundToTwo(money(cellOf(table, row, "pick and pack fee"))),
-    shippingFee: roundToTwo(money(cellOf(table, row, "shipping fee"))),
-    reverseShippingFee: roundToTwo(money(cellOf(table, row, "reverse shipping fee"))),
-    otherFees,
-    gstOnFees: roundToTwo(money(cellOf(table, row, "gst on mp fees"))),
-    tcs: roundToTwo(money(cellOf(table, row, "tcs"))),
-    tds: roundToTwo(money(cellOf(table, row, "tds"))),
-    refund: roundToTwo(money(cellOf(table, row, "refund"))),
-    protectionFund: roundToTwo(money(cellOf(table, row, "protection fund"))),
-    neftId: cleanCell(cellOf(table, row, "neft id")) || null,
-    paymentDay: report === "SETTLED" ? flipkartDay(cellOf(table, row, "payment date")) : flipkartDay(cellOf(table, row, "due date")),
-    returnStatus: returnType,
-    returnStage: null,
-    returnReason: cleanCell(firstOf(table, row, ["return reason", "cancellation reason"])) || null,
-    courierName: cleanCell(firstOf(table, row, ["delivery logistics partner", "pickup logistics partner"])) || null,
-    awbNumber: cleanCell(firstOf(table, row, ["delivery tracking id", "tracking id"])) || null,
-    hasMoney: isPayment,
-  };
-}
+/** Rows written per transaction, matching the Meesho import. */
+const IMPORT_CHUNK_SIZE = 100;
 
 /** The Flipkart row as this app stores an order. */
 function toParsedRow(row: FlipkartRow, report: FlipkartReport, productId: string | null, matched: boolean): ParsedRow {
@@ -305,14 +127,6 @@ function toSettlementRow(row: FlipkartRow, report: FlipkartReport, reportDate: s
   };
 }
 
-/** Walks the data rows of a report. */
-function* dataRows(table: Table, report: FlipkartReport) {
-  for (let n = table.firstDataRow; n <= table.sheet.rowCount; n++) {
-    const row = readRow(table, report, n);
-    if (row) yield row;
-  }
-}
-
 export async function previewFlipkartImport(buffer: Buffer, fileName: string): Promise<ImportPreviewResult & { flipkartReport: FlipkartReport }> {
   const found = await readFlipkartReport(buffer, fileName);
   if (!found) throw new BusinessError("This file is not a Flipkart orders, settlement or returns report.");
@@ -374,55 +188,6 @@ export async function previewFlipkartImport(buffer: Buffer, fileName: string): P
     newSubOrdersCount: subOrders.size - existing.length,
     errors,
   };
-}
-
-/**
- * Flipkart's returns report: one row per reverse shipment, keyed by the order item ID.
- * A return record belongs to an order, so a return whose order has not been imported yet
- * is reported rather than saved; uploading the orders report first fixes that.
- */
-interface ReturnRow {
-  rowNumber: number;
-  subOrderNo: string;
-  returnType: string;
-  returnStatus: string;
-  returnReason: string | null;
-  courierName: string | null;
-  awbNumber: string | null;
-  pickedUp: Date | null;
-  expected: Date | null;
-  delivered: Date | null;
-}
-
-function readReturnRow(table: Table, rowNumber: number): ReturnRow | null {
-  const row = table.sheet.getRow(rowNumber);
-  const subOrderNo = orderItemId(cellOf(table, row, "order item id"));
-  if (!subOrderNo) return null;
-
-  const reason = [cleanCell(cellOf(table, row, "return reason")), cleanCell(cellOf(table, row, "return sub-reason"))]
-    .filter(Boolean)
-    .filter((part, i, all) => all.indexOf(part) === i)
-    .join(" - ");
-
-  return {
-    rowNumber,
-    subOrderNo,
-    returnType: returnTypeOf(cellOf(table, row, "return type"), cellOf(table, row, "shipment type")),
-    returnStatus: returnStageOf(cellOf(table, row, "return status"), cellOf(table, row, "completion status")),
-    returnReason: reason || null,
-    courierName: cleanCell(firstOf(table, row, ["vendor name", "delivery logistics partner"])) || null,
-    awbNumber: cleanCell(cellOf(table, row, "tracking id")) || null,
-    pickedUp: flipkartDate(firstOf(table, row, ["picked up date", "return requested date"])),
-    expected: flipkartDate(cellOf(table, row, "return delivery promise date")),
-    delivered: flipkartDate(firstOf(table, row, ["completed date", "out for delivery date"])),
-  };
-}
-
-function* returnRows(table: Table) {
-  for (let n = table.firstDataRow; n <= table.sheet.rowCount; n++) {
-    const row = readReturnRow(table, n);
-    if (row) yield row;
-  }
 }
 
 async function previewReturns(table: Table, workbook: ExcelJS.Workbook): Promise<ImportPreviewResult> {
@@ -662,8 +427,8 @@ export async function executeFlipkartImport(
     seen.add(row.subOrderNo);
 
     // "SKU:ROOC_1" and "ROOC_1" are both tried, and the spelling that matches a product wins.
-    const match = row.skuOptions.map((s) => productBySku.get(s.trim().toLowerCase())).find(Boolean);
-    if (match) row.sku = row.skuOptions.find((s) => productBySku.get(s.trim().toLowerCase()))!;
+    const match = row.skuOptions.map((s: string) => productBySku.get(s.trim().toLowerCase())).find(Boolean);
+    if (match) row.sku = row.skuOptions.find((s: string) => productBySku.get(s.trim().toLowerCase()))!;
     else unknownSkusSet.add(row.sku);
 
     parsedRows.push(toParsedRow(row, report, match?.id ?? null, !!match));

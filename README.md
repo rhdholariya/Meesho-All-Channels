@@ -61,48 +61,62 @@ either way.
 
 ### What to upload, and when
 
-Upload in this order. Orders first: a return and a payment both attach to an order that
-must already exist.
+**Every day, two reports.** That is the whole routine:
 
-| When | Report | Seller Hub path | Date range |
+1. **Reports > Fulfilment > Orders** — last 7 days
+2. **Reports > Fulfilment > Returns** — last 7 days
+
+Always orders first: a return and a payment both attach to an order that must already exist.
+Those two keep the order list, statuses and returns current. Neither carries any money.
+
+**Then, less often, for the money:**
+
+| When | Report | Where | Range |
 |---|---|---|---|
-| **Daily** | Orders | Reports > Fulfilment > Orders | last 7 days, or since your last upload |
-| **Daily** | Returns | Reports > Fulfilment > Returns | last 7 days |
-| **Weekly, and on the 1st** | Settled Transactions | Reports > Payment > Settled Transactions | **31 days maximum** |
-| **Weekly** | Profit and Loss | Reports > Payment > Profit and Loss Report | ends 4 days ago at the latest |
-| **Before each payout** | Next Payment Transaction Details | Payments > click an Upcoming Payment card > Request Download | that payout only |
+| **Weekly** | Profit and Loss | Reports > Payment > Profit and Loss Report | ends ~4 days ago; that is as recent as it goes |
+| **Monthly, on the 1st** | Settled Transactions | Reports > Payment > Settled Transactions | **31 days maximum** |
+| Optional, before a payout lands | Next Payment Transaction Details | Payments > click an Upcoming Payment card > Request Download | that payout only |
 
-Request a report, wait for its row to say **Generated**, then Download and upload the file
-on the Import page. A report is safe to upload twice: rows already saved are updated, not
-duplicated.
+Request a report, wait for its row in the Report Centre to say **Generated**, then Download
+and upload the file on the Import page. A report is always safe to upload twice: rows already
+saved are updated, never duplicated. Generation usually takes under two minutes; one that sits
+"In Progress" for much longer has failed silently, so request it again.
 
-**The 31-day cap.** Settled Transactions refuses a longer range with "Selected range should
-be less than 31 days!". For a full month use the monthly picker; for part of a month use
-custom dates. Two months means two requests.
+### Things that will catch you out
 
-**Orders carry no money.** The orders report has no settlement columns at all, so it never
-touches a settlement already recorded; it only fills in status, dispatch date, product title
-and FSN. The money comes from Settled Transactions alone.
+**Each payout card is two downloads, not one.** An Upcoming Payment card splits into prepaid
+and postpaid, and the page opens on postpaid. Download both or you import half the payout.
+
+**Settled Transactions refuses more than 31 days** — "Selected range should be less than 31
+days!". A full month works from the monthly picker; two months means two requests.
+
+**Only two reports know what became of an order:** Orders and Profit and Loss. The settlement
+reports list money, not outcomes, so the app ignores their order status and keeps what it
+already knows. Upload them in any order without fear of a delivered order turning back into
+an in-transit one.
+
+**Only the Profit and Loss report says what Flipkart still owes you, per order.** Its "Amount
+Pending" column is the one place that figure exists. Settled Transactions lists only money
+already gone out, and "Total Outstanding Amount" on the Payments page is a single number with
+nothing behind it. Without the P&L, a shipped-but-unpaid order carries its cost against profit
+with no revenue, and recent weeks read far worse than they are.
 
 **The real figure for an upcoming payout** is on the Payments page, not in the Report Centre.
 Clicking an Upcoming Payment card opens its order-by-order breakdown, and **Request Download**
 there produces a "Next Payment Transaction Details" report, which then appears in the Report
 Centre like any other. It is laid out exactly like the Outstanding report, so the app reads it
-with no extra work. One payout at a time: ask for each card separately.
+with no extra work.
 
-**Money still owed comes from the Profit and Loss report.** Its "Amount Pending" column is
-the only per-order figure Flipkart publishes for money it has not paid yet; the Settled
-Transactions report lists only what has already gone out, and "Total Outstanding Amount" on
-the Payments page is a single number with nothing behind it. Without the P&L report an order
-that has shipped but not been paid carries its cost against profit and no revenue, which
-makes recent weeks read far worse than they are.
+**The P&L stops a few days short of today**, because Flipkart waits out the 15-day return
+window before it will state a profit. Orders newer than that have no money against them, so
+the profit estimate values them at the SKU's **Bank Settlement Amount** under Products until
+the real figure arrives. Set that field on every product, or recent orders count as pure cost.
+Expected Settlement and Pending never use it; they show only what Flipkart has reported.
 
-Its calendar stops a few days short of today, because Flipkart waits for the 15-day return
-window before it will state a profit. Orders newer than that have no money against them
-until the next run, so the profit estimate values them at the SKU's **Bank Settlement
-Amount** under Products until the real figure arrives. Set that field per product, or
-recent orders will be counted as pure cost. The Expected Settlement and Pending figures
-never use it: they show only what the channel has actually reported.
+**Non-order money is not imported at all.** Ads wallet top-ups, fines, storage and recall sit
+on their own sheets in the payout files, outside the Orders sheet. They affect what reaches
+your bank but never appear here, which is one reason the app's pending total and Flipkart's
+"Total Outstanding" differ by a little.
 
 ## First setup
 

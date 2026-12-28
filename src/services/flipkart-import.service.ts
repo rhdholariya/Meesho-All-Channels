@@ -105,6 +105,8 @@ function toParsedRow(row: FlipkartRow, report: FlipkartReport, productId: string
     returnStatus: row.returnStatus,
     // The orders report has no money in it; only the payment reports do.
     carriesMoney: row.hasMoney,
+    // The settlement reports say nothing about what became of the order.
+    knowsStatus: row.knowsStatus,
   };
 }
 

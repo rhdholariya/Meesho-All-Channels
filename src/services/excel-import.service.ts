@@ -299,6 +299,8 @@ export interface ParsedRow {
   returnStatus: string;
   /** False for a report that lists no money, such as Flipkart's orders report. */
   carriesMoney?: boolean;
+  /** False for a report that says nothing about what became of the order. */
+  knowsStatus?: boolean;
 }
 
 /** Rows written per transaction. Each transaction either fully applies or not at all. */
@@ -333,7 +335,7 @@ export async function writeImportChunk(rows: ParsedRow[], batchId: string, settl
     let updated = 0;
 
     for (const parsed of rows) {
-      const { rowNumber, subOrderNo, orderDate, dispatchDate, productName, supplierSku, catalogId, orderSource, liveOrderStatus, productGst, listingPrice, quantity, transactionId, paymentDateStr, expectedSettlement, priceType, totalSaleAmount, totalSaleReturnAmount, fixedFee, warehousingFee, returnPremium, returnPremiumOfReturn, meeshoCommissionPercentage, meeshoCommission, meeshoGoldFee, meeshoMallFee, returnShippingCharge, shippingCharge, netOtherServiceCharges, gstOnNetOtherCharges, tcs, tds, compensation, claims, recovery, compensationReason, claimsReason, recoveryReason, matchedProduct, productId, orderNotes, paymentStatus, returnStatus, carriesMoney } = parsed;
+      const { rowNumber, subOrderNo, orderDate, dispatchDate, productName, supplierSku, catalogId, orderSource, liveOrderStatus, productGst, listingPrice, quantity, transactionId, paymentDateStr, expectedSettlement, priceType, totalSaleAmount, totalSaleReturnAmount, fixedFee, warehousingFee, returnPremium, returnPremiumOfReturn, meeshoCommissionPercentage, meeshoCommission, meeshoGoldFee, meeshoMallFee, returnShippingCharge, shippingCharge, netOtherServiceCharges, gstOnNetOtherCharges, tcs, tds, compensation, claims, recovery, compensationReason, claimsReason, recoveryReason, matchedProduct, productId, orderNotes, paymentStatus, returnStatus, carriesMoney, knowsStatus } = parsed;
       const existing = orderBySub.get(subOrderNo);
       const orderId = existing?.id ?? randomUUID();
       const existingReturn = returnByOrder.get(orderId);
@@ -380,7 +382,12 @@ export async function writeImportChunk(rows: ParsedRow[], batchId: string, settl
         // return would be relabelled a customer return and counted as both.
         const knownReturn = (existing.returnStatus ?? "None") !== "None" ? existing.returnStatus : null;
         const agreedStatus =
-          knownReturn && /return|rto/i.test(liveOrderStatus) && liveOrderStatus !== knownReturn
+          // A settlement report lists money, not outcomes. Its stand-in "Shipped" must not
+          // overwrite a Delivered this app already knows, or delivered orders quietly become
+          // in-transit ones and their profit is discounted for a risk that has passed.
+          knowsStatus === false
+            ? existing.liveOrderStatus
+            : knownReturn && /return|rto/i.test(liveOrderStatus) && liveOrderStatus !== knownReturn
             ? knownReturn
             : liveOrderStatus;
 

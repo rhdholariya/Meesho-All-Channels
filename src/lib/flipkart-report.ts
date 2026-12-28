@@ -145,6 +145,8 @@ export interface FlipkartRow {
   /** Profit and Loss only: money Flipkart has paid, and money it still owes. */
   settled: number;
   pending: number;
+  /** True when the report actually states what became of the order. */
+  knowsStatus: boolean;
 }
 
 /** Why a Flipkart row cannot be saved, or null when it is fine. */
@@ -241,6 +243,8 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
     hasMoney: isPayment,
     settled: isPandl ? roundToTwo(money(cellOf(table, row, "amount settled"))) : 0,
     pending: isPandl ? roundToTwo(money(cellOf(table, row, "amount pending"))) : 0,
+    // The settlement reports carry no order status at all; only these two state one.
+    knowsStatus: report === "ORDERS" || isPandl,
   };
 }
 

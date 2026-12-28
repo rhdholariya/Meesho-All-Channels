@@ -324,3 +324,28 @@ test("a courier return is never relabelled a customer return by the P&L status",
   assert.equal(cancelled.liveOrderStatus, "Cancelled");
   assert.equal(cancelled.returnStatus, "None");
 });
+
+test("a settlement report says nothing about what became of an order", async () => {
+  // The payment reports have no order status column at all. The reader fills in a stand-in
+  // so the row is valid, but it must be marked as a guess: importing one of these over a
+  // delivered order once turned 54 of them back into in-transit ones and cut the profit.
+  const wb = await book("Orders", {
+    ...OUTSTANDING_HEADERS,
+    A4: "2026-12-22", B4: 269.452, G4: "339332541883174100", H4: 271.0,
+    BB4: "2026-12-05", BF4: "skirt_cream_01", BG4: 1.0, BJ4: "NA", BL4: "NA",
+  }, PAYMENT_SHEETS);
+  const payment = detectFlipkartReport(wb);
+  const [paymentRow] = [...dataRows(payment.table, payment.report)];
+  assert.equal(paymentRow.liveOrderStatus, "Shipped");
+  assert.equal(paymentRow.knowsStatus, false);
+
+  // The orders report and the P&L do state one, so theirs is trusted.
+  const orders = await book("Orders", {
+    A1: "order_item_id", E1: "order_date", G1: "order_item_status", H1: "sku", J1: "product_title", K1: "quantity",
+    A2: "339332541883174100", E2: "2026-12-05", G2: "DELIVERED", H2: "skirt_cream_01", J2: "Skirt", K2: 1,
+  }, ["Help"]);
+  const found = detectFlipkartReport(orders);
+  const [orderRow] = [...dataRows(found.table, found.report)];
+  assert.equal(orderRow.liveOrderStatus, "Delivered");
+  assert.equal(orderRow.knowsStatus, true);
+});

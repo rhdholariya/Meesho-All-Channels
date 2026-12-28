@@ -95,7 +95,7 @@ function parseExcelDate(val: any): Date | null {
 }
 
 /** Refuses a report with nothing to save, so it leaves no trace in the import history. */
-function refuseEmpty(savable: number, errors: string[]) {
+export function refuseEmpty(savable: number, errors: string[]) {
   if (savable) return;
   throw new BusinessError(
     errors.length
@@ -253,7 +253,7 @@ export async function previewExcelImport(
   };
 }
 
-interface ParsedRow {
+export interface ParsedRow {
   rowNumber: number;
   subOrderNo: string;
   orderDate: Date;
@@ -306,7 +306,7 @@ const IMPORT_CHUNK_SIZE = 100;
  * Writes one chunk of parsed rows in a single transaction. Related data is read once
  * and inserts are grouped, so the number of queries does not grow with every new row.
  */
-async function writeImportChunk(rows: ParsedRow[], batchId: string, settlements: Map<string, SettlementRow[]>) {
+export async function writeImportChunk(rows: ParsedRow[], batchId: string, settlements: Map<string, SettlementRow[]>) {
   const subOrderNos = rows.map((r) => r.subOrderNo);
   const skus = Array.from(new Set(rows.map((r) => r.supplierSku)));
 

@@ -1,5 +1,5 @@
 {
-  "name": "meesho-all-accounts",
+  "name": "meesho-all-channels",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -10,7 +10,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "db:migrate": "prisma migrate deploy",
     "db:setup": "prisma migrate deploy && node scripts/setup-businesses.mjs",
-    "db:import-ruhi": "node --experimental-strip-types scripts/import-ruhi.mjs"
+    "db:import-ruhi": "node --experimental-strip-types scripts/import-ruhi.mjs",
+    "db:import-accounts": "node --experimental-strip-types scripts/import-accounts.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

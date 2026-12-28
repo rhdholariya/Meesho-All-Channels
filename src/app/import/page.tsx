@@ -27,12 +27,14 @@ import {
 } from "@/components/ui";
 import { BusinessSelect } from "@/components/business/BusinessSelect";
 import { useBusiness } from "@/components/business/BusinessProvider";
-import { businessLabel, canUploadReports } from "@/lib/business";
+import { businessLabel, canUploadReports, channelOf } from "@/lib/business";
+import type { Channel } from "@/lib/channels";
 import { cn, formatNumber } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
-const previewColumns: Column<any>[] = [
-  { key: "id", header: "Sub Order ID", cell: (r) => <span className="num font-medium">{r.subOrderNo}</span> },
+/** The first column is named after the channel: Meesho calls it a Sub Order ID, Flipkart an Order item ID. */
+const previewColumns = (channel: Channel): Column<any>[] => [
+  { key: "id", header: channel.orderIdLabel, cell: (r) => <span className="num font-medium">{r.subOrderNo}</span> },
   { key: "date", header: "Order Date", cell: (r) => <span className="num">{r.orderDate}</span> },
   { key: "product", header: "Product Name", cell: (r) => <div className="max-w-[280px] truncate" title={r.productName}>{r.productName}</div> },
   { key: "sku", header: "SKU", cell: (r) => <Tag title={r.sku}>{r.sku}</Tag> },
@@ -61,7 +63,7 @@ const historyColumns: Column<any>[] = [
   {
     key: "type",
     header: "Type",
-    cell: (h) => <span className="text-ink-2">{h.fileType === "CLAIMS" ? "Claim tickets" : "Orders & payments"}</span>,
+    cell: (h) => <span className="text-ink-2">{h.fileType === "CLAIMS" ? "Claim tickets" : h.fileType === "RETURNS" ? "Returns" : "Orders & payments"}</span>,
   },
   { key: "date", header: "Import Date", cell: (h) => <DateCell value={h.importedAt} /> },
   { key: "rows", header: "Rows Processed", align: "right", cell: (h) => <span className="num font-medium">{formatNumber(h.totalRows)}</span> },
@@ -88,6 +90,8 @@ export default function ImportPage() {
   const [targetId, setTargetId] = useState(business.id);
   const target = businesses.find((b) => b.id === targetId) ?? business;
   const blocked = !canUploadReports(target);
+  // Every label on this page follows the channel of the business the file is going to.
+  const channel = channelOf(target.platform);
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -253,7 +257,7 @@ export default function ImportPage() {
     <>
       <PageHeader
         title="Import System"
-        description="Upload Meesho payment reports, order reports and claim tickets with duplicate detection"
+        description={`Upload ${channel.name} order and payment reports with duplicate detection`}
       />
 
       <PageContainer>
@@ -303,8 +307,12 @@ export default function ImportPage() {
         )}
 
         <ContentSection
-          title="Upload Daily Meesho File"
-          description="Payments and order reports (Excel or ZIP) update settlements and order statuses. Claim tickets (CSV) update your claims."
+          title={`Upload a ${channel.name} report`}
+          description={
+            target.platform === "FLIPKART"
+              ? "Fulfilment > Orders fills products, dates and statuses. Payment > Settled Transactions and Total Outstanding fill the money. Fulfilment > Returns fills reverse shipments."
+              : "Payments and order reports (Excel or ZIP) update settlements and order statuses. Claim tickets (CSV) update your claims."
+          }
           bodyClassName="space-y-4 p-4 sm:p-5"
         >
           <BusinessSelect value={target.id} onChange={changeTarget} disabled={busy} />
@@ -313,7 +321,7 @@ export default function ImportPage() {
             type="file"
             id="file-upload"
             accept=".xlsx,.xls,.zip,.csv"
-            aria-label="Meesho report file"
+            aria-label={`${channel.name} report file`}
             onChange={handleFileChange}
             className="sr-only"
             tabIndex={-1}
@@ -335,9 +343,9 @@ export default function ImportPage() {
           >
             <UploadCloud className="mb-2 h-6 w-6 text-ink-2" strokeWidth={1.5} aria-hidden />
             <span className="text-sm font-medium">
-              {dragging ? "Drop the file to preview it" : "Drag and drop a Meesho report, or click to browse"}
+              {dragging ? "Drop the file to preview it" : `Drag and drop a ${channel.name} report, or click to browse`}
             </span>
-            <span className="text-xs text-ink-2">.xlsx, .xls or .zip payment reports, or the .csv claim ticket file, exported from the Meesho Supplier Panel</span>
+            <span className="text-xs text-ink-2">{channel.acceptedFiles}, exported from the {channel.reportSource}</span>
           </button>
 
           {error && (
@@ -397,7 +405,7 @@ export default function ImportPage() {
                     <p className="break-all font-medium">{file?.name}</p>
                     <p className="text-xs text-ink-2">
                       {isClaims
-                        ? `Meesho claim tickets, ${formatNumber(previewData.totalRows)} tickets`
+                        ? `${channel.name} claim tickets, ${formatNumber(previewData.totalRows)} tickets`
                         : `Sheet ${previewData.selectedSheet}, ${formatNumber(previewData.totalRows)} rows`}
                     </p>
                   </div>
@@ -452,7 +460,7 @@ export default function ImportPage() {
               <DataTable
                 compact
                 label="File preview"
-                columns={isClaims ? claimPreviewColumns : previewColumns}
+                columns={isClaims ? claimPreviewColumns : previewColumns(channel)}
                 rows={previewData.previewRows}
                 rowKey={(_, i) => String(i)}
                 empty={{ title: "No data rows in this sheet" }}
@@ -469,7 +477,7 @@ export default function ImportPage() {
             rows={history}
             rowKey={(h) => h.id}
             loading={historyLoading}
-            empty={{ icon: History, title: "No import history recorded yet", description: "Upload your first Meesho report above." }}
+            empty={{ icon: History, title: "No import history recorded yet", description: `Upload your first ${channel.name} report above.` }}
           />
         </ContentSection>
       </PageContainer>

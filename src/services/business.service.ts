@@ -3,17 +3,19 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { currentBusinessId } from "@/lib/business-context";
 import { isRealText } from "@/lib/validation";
-import { PLATFORMS, supplierIdOf, wrongBusiness, type Business } from "@/lib/business";
+import { PLATFORMS, isSellerId, supplierIdOf, wrongBusiness, type Business } from "@/lib/business";
 
 /** A mistake the person can fix. Its message is shown to them. */
 export class BusinessError extends Error {}
 
 export const businessFields = {
   businessName: z.string().trim().min(1, "Enter the business name").max(120).refine((v) => isRealText(v), "Enter a real business name"),
+  // Meesho supplier IDs are numbers, Flipkart seller IDs are hexadecimal. Which one applies
+  // is checked against the chosen platform below, and by the database itself.
   supplierId: z
     .string()
     .trim()
-    .regex(/^\d{0,15}$/, "The supplier ID contains only numbers")
+    .regex(/^[A-Za-z0-9]{0,32}$/, "A seller ID is letters and numbers only")
     .nullable()
     .transform((v) => v || null),
   ownerName: z.string().trim().max(120),
@@ -27,14 +29,19 @@ export const businessFields = {
     .transform((v) => v || null),
 };
 
-export const newBusinessSchema = z.object({
-  businessName: businessFields.businessName,
-  platform: z.enum(PLATFORMS),
-  supplierId: businessFields.supplierId.default(null),
-  ownerName: businessFields.ownerName.default(""),
-  city: businessFields.city.default(""),
-  businessGstin: businessFields.businessGstin.default(null),
-});
+export const newBusinessSchema = z
+  .object({
+    businessName: businessFields.businessName,
+    platform: z.enum(PLATFORMS),
+    supplierId: businessFields.supplierId.default(null),
+    ownerName: businessFields.ownerName.default(""),
+    city: businessFields.city.default(""),
+    businessGstin: businessFields.businessGstin.default(null),
+  })
+  .refine((b) => !b.supplierId || isSellerId(b.platform, b.supplierId), {
+    path: ["supplierId"],
+    message: "A Meesho supplier ID is numbers only; a Flipkart seller ID is 6 to 32 letters and numbers",
+  });
 
 const select = {
   id: true,

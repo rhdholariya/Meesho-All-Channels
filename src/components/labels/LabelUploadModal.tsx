@@ -5,7 +5,7 @@ import { UploadCloud } from "lucide-react";
 import { Alert, Button, Column, DataTable, MetricCard, MetricGroup, Modal, OverlayBody, OverlayFooter } from "@/components/ui";
 import { BusinessSelect } from "@/components/business/BusinessSelect";
 import { useBusiness } from "@/components/business/BusinessProvider";
-import { canUploadReports } from "@/lib/business";
+import { canUploadLabels } from "@/lib/business";
 import { cn, formatNumber } from "@/lib/utils";
 import type { FileSummary, LabelProblem, UploadProgress, UploadSummary } from "@/lib/label-upload";
 
@@ -38,7 +38,7 @@ export function LabelUploadModal({ open, onClose, onSaved }: { open: boolean; on
   const { business, businesses } = useBusiness();
   const [targetId, setTargetId] = useState(business.id);
   const target = businesses.find((b) => b.id === targetId) ?? business;
-  const blocked = !canUploadReports(target);
+  const blocked = !canUploadLabels(target);
   const busy = progress !== null;
 
   useEffect(() => {

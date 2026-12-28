@@ -3,8 +3,9 @@ import { previewExcelImport } from "@/services/excel-import.service";
 import { previewClaimTickets, readClaimTickets } from "@/services/claim-import.service";
 import { apiError } from "@/lib/api-error";
 import { BusinessError } from "@/services/business.service";
-import { checkUpload } from "@/lib/check-upload";
+import { checkUpload, currentPlatform } from "@/lib/check-upload";
 import { withBusiness } from "@/lib/with-business";
+import { previewFlipkartImport } from "@/services/flipkart-import.service";
 
 export const POST = withBusiness(async (req: NextRequest) => {
   try {
@@ -21,6 +22,10 @@ export const POST = withBusiness(async (req: NextRequest) => {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     const supplierId = await checkUpload(file.name, buffer);
+
+    if ((await currentPlatform()) === "FLIPKART") {
+      return NextResponse.json({ success: true, ...(await previewFlipkartImport(buffer, file.name)) });
+    }
 
     const tickets = await readClaimTickets(buffer, file.name);
     if (tickets) {

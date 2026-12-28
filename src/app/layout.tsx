@@ -6,7 +6,7 @@ import { AppLayout } from "@/components/shell/AppLayout";
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Seller Hub - All Accounts",
+  title: "Seller Hub - All Channels",
   description: "Separate seller management for each business: Orders, Returns, Payments, Claims & Profit Reconciliation",
 };
 

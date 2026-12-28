@@ -1,39 +1,90 @@
-# Seller Hub: All Accounts
+# Seller Hub: All Channels
 
-Orders, payments, returns, claims, products and expenses for several seller businesses, each kept completely separate.
-Started as a copy of the Ruhi Enterprise app, which stays unchanged in its own folder with its own database.
+Orders, payments, returns, claims, products and expenses for several seller businesses on
+**Meesho and Flipkart**, each kept completely separate.
+
+Started as a copy of the All Accounts app, which stays unchanged in its own folder with its
+own database.
 
 ## How businesses work
 
 - **Switching:** the account name at the top of the sidebar. Every page shows only the chosen business. Each browser tab remembers its own choice.
-- **Adding:** "Add business" in that menu, or in the business list on an upload screen.
-- **Uploading:** choose the business in "Upload to business". A Meesho report whose supplier ID (the number in its file name) belongs to another business is refused. If a business has no supplier ID yet, its first report sets it.
-- **Flipkart:** a Flipkart business can have products, expenses and settings, but Flipkart reports and labels cannot be read yet.
+- **Adding:** "Add business" in that menu, or in the business list on an upload screen. A business belongs to one channel, so the same name can exist on both.
+- **Uploading:** choose the business in "Upload to business". Everything that differs between channels lives in `src/lib/channels.ts`.
 
-- **Label Sorter:** a tool for all businesses. It puts a Meesho label PDF into packing order (rules in `src/lib/label-sort.ts`) in the browser. Each label is then saved with its order, in the business whose GSTIN is on the label (`src/lib/label-owner.ts`). A label whose order is not imported yet waits, and shows on the order once its report is uploaded. The uploaded PDF itself is not kept. It also makes a PDF for a 75 x 125 mm roll: Meesho's label cut before its tax invoice, enlarged and turned sideways (`src/lib/label-fit.ts`).
+## Channels
+
+| | Meesho | Flipkart |
+|---|---|---|
+| Order and payment reports | yes | yes |
+| Returns report | in the payment report | yes, its own report |
+| Claim tickets | yes | not yet |
+| Shipping labels and the label sorter | yes | not yet |
+| Browser sync of the seller panel | yes | not yet |
+| One line of an order is called | Sub Order ID (`357397100892863040_1`) | Order item ID (`339332541883174100`) |
+| The seller's own number | Supplier ID, digits | Seller ID, hexadecimal (`79d12fe82de943fb`) |
+
+### Meesho files
+
+A report whose supplier ID (the number in its file name) belongs to another business is
+refused. If a business has no supplier ID yet, its first report sets it.
+
+### Flipkart files
+
+Download these from **Seller Hub > Reports > Request New Report**. Flipkart names every file
+with a UUID, so each one is recognised by its sheets and column headings, never by its name
+(`src/lib/flipkart.ts`).
+
+| Report | Where | Fills |
+|---|---|---|
+| **Orders** | Fulfilment Reports | Product, SKU, order and dispatch dates, order status, courier and tracking ID |
+| **Settled Transactions** | Payment Reports | Money received, its NEFT ID and payment date |
+| **Total Outstanding Payment Transaction Details** | Payment Reports | Money still owed and its due date |
+| **Returns** | Fulfilment Reports | Reverse shipments: type, stage, reason, courier, dates |
+
+Both payment reports share one layout but put their columns in different places, so every
+column is found by its heading. Their data starts on row 4, under a group heading, the real
+headings and a row of sub-headings.
+
+Flipkart splits what Meesho puts in one file: the orders report has no money, and the payment
+reports have no product name. A payment report that names an order the app has not seen
+creates it with the SKU in place of the product name; uploading the orders report afterwards
+fills the real title in. The returns report only updates orders that are already imported, so
+upload the orders or settlement report first.
+
+**Which business a Flipkart file belongs to** cannot be read from the file: Flipkart puts no
+seller ID in it. Instead, a business that already has products must recognise at least one SKU
+in the file, or the upload is refused. A business with no products yet takes its first report
+either way.
 
 ## First setup
 
-1. Create a **new, empty** PostgreSQL database (for example a new Neon project). Never use the old Ruhi Enterprise database.
+1. Create a **new, empty** PostgreSQL database (for example a new Neon project). Never use the All Accounts database.
 2. Put its two addresses in `.env` as `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (see `.env.example`).
 3. Run:
 
 ```powershell
 npm install
-npm run db:setup         # creates the tables, Ruhi Enterprise and Aruhi Traders
-npm run db:import-ruhi   # optional: copies all existing Ruhi Enterprise data
-npm run dev              # http://localhost:3001
+npm run db:migrate            # creates the tables
+npm run db:import-accounts    # copies every business and all its data from All Accounts
+npm run dev                   # http://localhost:3001
 ```
 
-`db:import-ruhi` only reads the old database. It checks every copied row, undoes everything if one differs, and refuses to run when Ruhi Enterprise already has data here. It is a one-time copy: later uploads in one app do not appear in the other.
+`db:import-accounts` only reads the All Accounts database. It checks every copied row, undoes
+everything if one differs, and refuses to run when this database already has businesses. It is
+a one-time copy: later uploads in one app do not appear in the other.
 
-On Vercel, create a separate project and set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `APP_PASSWORD` and `AUTH_SECRET`.
+To start empty instead, run `npm run db:setup`, which creates the tables and the two Meesho
+businesses. Add the Flipkart business with "Add business".
+
+On Vercel, create a separate project and set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
+`APP_PASSWORD` and `AUTH_SECRET`.
 
 ## Database
 
 | Table | Holds |
 |---|---|
-| `Business` | One seller account: name, platform, supplier ID, GSTIN, default charges, Meesho connection |
+| `Business` | One seller account: name, channel, seller ID, GSTIN, default charges, Meesho connection |
 | `ProductCategory`, `Product` | Catalogue and costs |
 | `Order`, `OrderTimeline`, `OrderLabel` | Orders, their history and shipping labels |
 | `OrderSettlement`, `MeeshoPayout`, `PaymentTransaction` | Money due and received |
@@ -49,7 +100,17 @@ Three things keep businesses apart:
 
 New API routes must use `withBusiness`, and new tables need a `businessId`.
 
-**Only valid data:** uploads and forms are checked in `src/lib/validation.ts` and `src/lib/schemas.ts`. The database has its own rules on top (`prisma/migrations/1_valid_data_only`), so junk is refused whichever way it arrives. After adding a migration, run `npm run db:migrate`.
+**Only valid data:** uploads and forms are checked in `src/lib/validation.ts`, `src/lib/flipkart.ts`
+and `src/lib/schemas.ts`. The database has its own rules on top (`prisma/migrations/1_valid_data_only`,
+widened for Flipkart seller IDs in `2_flipkart_channel`), so junk is refused whichever way it
+arrives. After adding a migration, run `npm run db:migrate`.
+
+## Adding a channel
+
+1. Add it to `PLATFORMS` and `CHANNELS` in `src/lib/channels.ts`, with what it calls things and what the app can read.
+2. Write its reader next to `src/lib/flipkart.ts` and its import service next to `src/services/flipkart-import.service.ts`. The import service turns rows into `ParsedRow`s and hands them to `writeImportChunk`, which does all the saving.
+3. Send its uploads there from `src/app/api/import/preview` and `.../execute`.
+4. Allow its seller ID shape in `sellerIdPattern` and in a migration beside `2_flipkart_channel`.
 
 ## Tests
 
@@ -57,4 +118,6 @@ New API routes must use `withBusiness`, and new tables need a `businessId`.
 npm test
 ```
 
-They write to the database in `TEST_DATABASE_URL`, which must be a separate one with the tables created.
+The logic tests run anywhere. `duplicate-import` and `separation` write to the database in
+`TEST_DATABASE_URL`, which must be a separate one with the tables created; without it those
+two fail and the rest still run.

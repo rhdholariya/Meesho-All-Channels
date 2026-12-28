@@ -6,7 +6,7 @@ import {
   isMeeshoAutomationUnavailable,
   MEESHO_UNAVAILABLE_MESSAGE,
 } from "@/services/meesho/meesho-auth.service";
-import { checkPlatform } from "@/lib/check-upload";
+import { checkMeeshoOnly } from "@/lib/check-upload";
 import { withBusiness } from "@/lib/with-business";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export const POST = withBusiness(async (req: NextRequest) => {
       );
     }
 
-    await checkPlatform();
+    await checkMeeshoOnly();
     const session = await getMeeshoSessionStatus();
 
     if (!session.connected && !session.hasSessionFile) {

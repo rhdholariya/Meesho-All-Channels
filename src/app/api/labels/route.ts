@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { apiError } from "@/lib/api-error";
-import { checkPlatform } from "@/lib/check-upload";
+import { checkLabelPlatform } from "@/lib/check-upload";
 import { BusinessError } from "@/services/business.service";
 import { withBusiness } from "@/lib/with-business";
 
@@ -41,7 +41,7 @@ export const GET = withBusiness(async () => {
 /** Saves a batch of one-page labels. Labels that already exist are left untouched. */
 export const POST = withBusiness(async (req: NextRequest) => {
   try {
-    await checkPlatform();
+    await checkLabelPlatform();
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ success: false, error: "Invalid label data" }, { status: 400 });

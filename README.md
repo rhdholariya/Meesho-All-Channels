@@ -57,6 +57,35 @@ seller ID in it. Instead, a business that already has products must recognise at
 in the file, or the upload is refused. A business with no products yet takes its first report
 either way.
 
+### What to upload, and when
+
+Upload in this order. Orders first: a return and a payment both attach to an order that
+must already exist.
+
+| When | Report | Seller Hub path | Date range |
+|---|---|---|---|
+| **Daily** | Orders | Reports > Fulfilment > Orders | last 7 days, or since your last upload |
+| **Daily** | Returns | Reports > Fulfilment > Returns | last 7 days |
+| **Weekly, and on the 1st** | Settled Transactions | Reports > Payment > Settled Transactions | **31 days maximum** |
+
+Request a report, wait for its row to say **Generated**, then Download and upload the file
+on the Import page. A report is safe to upload twice: rows already saved are updated, not
+duplicated.
+
+**The 31-day cap.** Settled Transactions refuses a longer range with "Selected range should
+be less than 31 days!". For a full month use the monthly picker; for part of a month use
+custom dates. Two months means two requests.
+
+**Orders carry no money.** The orders report has no settlement columns at all, so it never
+touches a settlement already recorded; it only fills in status, dispatch date, product title
+and FSN. The money comes from Settled Transactions alone.
+
+**What is not available.** Flipkart no longer offers a per-order report of money it still
+owes you. "Total Outstanding Amount" on the Payments page is a single figure with nothing
+behind it to import, so an order that has shipped but not been paid shows no settlement here
+until it appears in a Settled Transactions report. Until then its cost counts against profit
+and its revenue does not, which makes recent weeks read worse than they are.
+
 ## First setup
 
 1. Create a **new, empty** PostgreSQL database (for example a new Neon project). Never use the All Accounts database.

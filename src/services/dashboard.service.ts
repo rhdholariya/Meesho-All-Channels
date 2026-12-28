@@ -72,6 +72,24 @@ export function getIstMonthBounds(year: number, month: number): { start: Date; e
 /**
  * Reusable single order net profit calculation using existing margin & return logic
  */
+/**
+ * What an order is worth. A channel reports the money days or weeks after an order ships,
+ * and Flipkart's profit report stops a few days short of today, so the newest orders have
+ * none yet. Counting their revenue as zero books the cost as a straight loss and makes
+ * recent weeks look far worse than they are, so the SKU's usual settlement stands in and
+ * the figure is marked as an estimate. Everything that shows money to a person uses this,
+ * so a row cannot show a profit built on revenue it says is zero.
+ */
+export function settlementFor(order: {
+  expectedSettlement: number;
+  quantity: number;
+  product?: { defaultSettlement: number } | null;
+}): { amount: number; estimated: boolean } {
+  if (order.expectedSettlement !== 0) return { amount: order.expectedSettlement, estimated: false };
+  const usual = (order.product?.defaultSettlement ?? 0) * order.quantity;
+  return usual > 0 ? { amount: usual, estimated: true } : { amount: 0, estimated: false };
+}
+
 export function calculateOrderNetProfit(
   order: {
     expectedSettlement: number;
@@ -103,15 +121,7 @@ export function calculateOrderNetProfit(
       p.otherCharge
     : 0;
   const orderCost = basePadtar * order.quantity;
-
-  // A channel reports an order's money days or weeks after it ships. Flipkart's profit
-  // report stops a few days short of today, so the newest orders have none yet. Counting
-  // their revenue as zero books the cost as a straight loss and makes recent weeks look
-  // far worse than they are, so the SKU's usual settlement stands in until the real figure
-  // arrives. Nothing else uses this: what the channel has actually reported is kept apart.
-  const reported = order.expectedSettlement;
-  const expected = reported !== 0 ? reported : (p?.defaultSettlement ?? 0) * order.quantity;
-  const grossMargin = expected - orderCost;
+  const grossMargin = settlementFor(order).amount - orderCost;
 
   const retStatus = (order.returnStatus || "").toLowerCase();
   const orderStatus = (order.liveOrderStatus || "").toLowerCase();

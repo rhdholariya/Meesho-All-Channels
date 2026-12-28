@@ -63,7 +63,16 @@ const buildColumns = (channel: Channel): Column<any>[] => [
     header: "Expected Payment",
     sortKey: "expectedPayment",
     align: "right",
-    cell: (o) => <CurrencyDisplay value={o.expectedSettlement} className="font-medium" />,
+    // An order the channel has not priced yet shows what its SKU usually settles for,
+    // marked, so this column can never disagree with the profit beside it.
+    cell: (o) =>
+      o.expectedPaymentEstimated ? (
+        <span title="Not reported yet. Estimated from this SKU's Bank Settlement Amount." className="text-ink-2">
+          ~<CurrencyDisplay value={o.expectedPayment} muted />
+        </span>
+      ) : (
+        <CurrencyDisplay value={o.expectedPayment ?? o.expectedSettlement} className="font-medium" />
+      ),
   },
   {
     key: "padtar",

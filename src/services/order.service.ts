@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { stableOrderBy } from "@/lib/order-by";
 import { roundToTwo } from "@/lib/utils";
-import { calculateOrderNetProfit } from "@/services/dashboard.service";
+import { calculateOrderNetProfit, settlementFor } from "@/services/dashboard.service";
 import { getOrderMoney } from "@/services/payout.service";
 import { getBusinessSettings } from "@/services/settings.service";
 
@@ -332,11 +332,15 @@ export async function getOrders(options?: OrderFilterOptions) {
         : 0;
 
       const totalOrderCost = roundToTwo(baseCost * o.quantity);
-      const grossMargin = roundToTwo(o.expectedSettlement - totalOrderCost);
+      // The same figure the profit is built on, so the two columns agree.
+      const settlement = settlementFor(o);
+      const grossMargin = roundToTwo(settlement.amount - totalOrderCost);
       const profit = calculateOrderNetProfit(o, defaultCustomerReturnCharge);
 
       return {
         ...o,
+        expectedPayment: roundToTwo(settlement.amount),
+        expectedPaymentEstimated: settlement.estimated,
         totalOrderCost,
         unitPadtarCost: baseCost,
         grossMargin,

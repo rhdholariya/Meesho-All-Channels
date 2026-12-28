@@ -122,22 +122,42 @@ on their own sheets in the payout files, outside the Orders sheet. They affect w
 your bank but never appear here, which is one reason the app's pending total and Flipkart's
 "Total Outstanding" differ by a little.
 
-### Automatic sync, once Flipkart approves it
+### Automatic sync from the Flipkart API
 
-Flipkart has a Seller API that would remove the uploading altogether. Its Reports API serves
-the same files this app already parses — `orders_report`, `returns_report`, `profit_loss_report`
-and `settled_transaction_ledger` — over plain HTTPS, so unlike the Meesho browser sync it can
-run from a hosted function on a daily schedule.
+Built, deployed, and **never once proven against the live API** — see the warning below.
 
-Credentials are made at **Manage Profile > Developer Access > Self Access**. It is not
-self-service despite appearances: submitting the form returns "Sent for Approval", and
-Flipkart telephones or emails the registered contact to approve it, "within 7 working days".
-An access shows **Pending** until then. One was created on 28 Dec 2026 as "Seller Hub All
-Channels" and is waiting.
+`src/services/flipkart/flipkart-api.service.ts` talks to Flipkart;
+`flipkart-sync.service.ts` asks for the four reports and hands each to the importer that
+already reads it, so nothing new parses anything. A cron in `vercel.json` runs it at
+**02:30 UTC, 8am India time**, and Settings > Flipkart Seller API has a tab to paste the
+key, test it and sync on demand.
 
-Authentication is OAuth 2.0 client credentials against
-`https://api.flipkart.net/oauth-service/oauth/token`, with the API key and secret as HTTP
-Basic. Tokens last around 60 days. Nothing in this app uses it yet.
+| Step | Call |
+|---|---|
+| Token | `GET /oauth-service/oauth/token?grant_type=client_credentials&scope=Seller_Api`, key and secret as HTTP Basic |
+| Ask | `POST /reports/:type` with `{ correlation_id, parameters: { from_date, to_date } }` → `report_id` |
+| Wait | `GET /reports/:reportId/detail` → `status` of TRIGGERED, PROCESSING, COMPLETED, EXPIRED or FAILED |
+| Fetch | `GET` the `location` from a COMPLETED detail; it carries its own `x_secret_key` |
+
+Types: `orders_report`, `returns_report`, `profit_loss_report`, `settled_transaction_ledger`.
+The profit and loss report takes under 31 days per request and will not cover the last few
+days, so the sync asks for day −30 to day −4.
+
+**It cannot work until Flipkart approves the key.** Credentials are made at Manage Profile >
+Developer Access > Self Access, and submitting that form returns "Sent for Approval":
+Flipkart telephones or emails the registered contact, "within 7 working days", and the access
+shows **Pending** until then. A key was created on 28 Dec 2026 as "Seller Hub All Channels"
+and stored against the Flipkart business; only the secret is missing.
+
+What *was* checked for real, by probing the token endpoint from a server: it is reachable and
+answers 401 with JSON, and it distinguishes the two failures. An unknown key gives
+`No client with requested id`; this account's key gives `Bad credentials`, which means
+Flipkart's OAuth server already knows the client and only the secret is outstanding. The
+error handling tells those apart, because one means a typo and the other means waiting.
+Everything past the token — asking for a report, polling it, downloading it — has never run.
+
+`CRON_SECRET` must be set or the scheduled route refuses, so the path cannot be used by
+anyone else to hammer Flipkart. It is set on all three Vercel environments.
 
 ## First setup
 

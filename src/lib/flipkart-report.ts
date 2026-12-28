@@ -162,6 +162,17 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
 
   const returnType = returnTypeOf(cellOf(table, row, "return type"), cellOf(table, row, "item return status"));
 
+  // Only the orders report says what became of the order. A payment report's "Item Return
+  // Status" is about the parcel coming back ("Product Delivered" means it reached the
+  // seller), so reading it as the order's own status would mark a return as delivered to
+  // the customer. Without the orders report an order stays Shipped, which is the truth:
+  // the money is settling, and what happened to the parcel is not in this file.
+  const liveOrderStatus = isPayment
+    ? returnType === "None"
+      ? "Shipped"
+      : returnType
+    : orderStatusOf(cellOf(table, row, "order item status"));
+
   return {
     rowNumber,
     subOrderNo,
@@ -172,7 +183,7 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
     sku: options[0] ?? "",
     skuOptions: options,
     catalogId: cleanCell(cellOf(table, row, "fsn")) || null,
-    liveOrderStatus: orderStatusOf(firstOf(table, row, ["order item status", "item return status"])),
+    liveOrderStatus,
     quantity,
     productGst: Math.abs(money(cellOf(table, row, "item gst rate"))) || 5,
     saleAmount: roundToTwo(saleAmount),

@@ -202,3 +202,40 @@ test("a sheet with no headings this app knows is not a report", async () => {
   assert.equal(readTable(wb.getWorksheet("Sheet1")), null);
   assert.equal(detectFlipkartReport(wb), null);
 });
+
+test("a payment report never reads a returned parcel as a delivered order", async () => {
+  // "Product Delivered" here means the parcel reached the seller, not the customer.
+  const wb = await book("Orders", {
+    ...OUTSTANDING_HEADERS,
+    A4: "2026-12-22", B4: 269.452, G4: "339332541883174100", H4: 271.0,
+    BB4: "2026-12-05", BF4: "skirt_cream_01", BG4: 1.0,
+    BJ4: "Customer Return", BL4: "Product Delivered",
+    A5: "2026-12-22", B5: 269.452, G5: "339332541883174101", H5: 271.0,
+    BB5: "2026-12-05", BF5: "skirt_cream_01", BG5: 1.0, BJ5: "NA", BL5: "NA",
+  }, PAYMENT_SHEETS);
+
+  const found = detectFlipkartReport(wb);
+  const [returned, plain] = [...dataRows(found.table, found.report)];
+  assert.equal(returned.liveOrderStatus, "Customer Return");
+  assert.equal(returned.returnStatus, "Customer Return");
+  // An order the payment report says nothing about stays Shipped rather than being guessed at.
+  assert.equal(plain.liveOrderStatus, "Shipped");
+  assert.equal(plain.returnStatus, "None");
+});
+
+test("several reverse shipments of one order item collapse to the newest", async () => {
+  // The real returns report lists a failed pickup and its retry as two rows of one order.
+  const wb = await book("Sheet1", {
+    A1: "Order Item ID", B1: "Return ID", C1: "Return Status", D1: "Completion Status",
+    E1: "Return Type", F1: "Tracking ID",
+    A2: "339347125591845100", B2: "111", C2: "in_transit", D2: "Open", E2: "customer_return", F2: "FMPR1",
+    A3: "339347125591845100", B3: "222", C3: "delivered", D3: "Closed", E3: "customer_return", F3: "FMPR2",
+  });
+  const found = detectFlipkartReport(wb);
+  const rows = [...returnRows(found.table)];
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].awbNumber, "FMPR1");
+  // The importer keeps the last row of an order item, so the return ends up Delivered.
+  assert.equal(rows[1].returnStatus, "Delivered");
+  assert.equal(rows[1].awbNumber, "FMPR2");
+});

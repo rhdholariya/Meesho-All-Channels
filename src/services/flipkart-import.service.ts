@@ -258,11 +258,13 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
   const returnByOrder = new Map(existing.map((r) => [r.orderId, r]));
 
   const importRows: Prisma.ImportRowCreateManyInput[] = [];
-  const created: Prisma.ReturnRecordCreateManyInput[] = [];
+  const created = new Map<string, Prisma.ReturnRecordCreateManyInput>();
   let updated = 0;
   let waiting = 0;
 
-  // The last row of a repeated order item wins, so the newest stage of a return is kept.
+  // An order has one return record, but a file can list several reverse shipments for it
+  // (a pickup that failed, then another). Each row replaces the one before, so the last
+  // row of an order item wins and the newest stage of its return is what is kept.
   for (const row of rows) {
     const order = orderBySub.get(row.subOrderNo);
     if (!order) {
@@ -289,12 +291,15 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
     };
 
     const already = returnByOrder.get(order.id);
-    if (already) {
+    const pending = created.get(order.id);
+    if (pending) {
+      // A second row for an order not yet written: replace what is about to be created.
+      created.set(order.id, { ...pending, ...data });
+    } else if (already) {
       await prisma.returnRecord.update({ where: { id: already.id }, data });
       updated++;
     } else {
-      created.push({ orderId: order.id, subOrderNo: row.subOrderNo, inventoryRecoveryStatus: "Pending Inspection", ...data });
-      returnByOrder.set(order.id, { id: "pending" } as any);
+      created.set(order.id, { orderId: order.id, subOrderNo: row.subOrderNo, inventoryRecoveryStatus: "Pending Inspection", ...data });
     }
 
     await prisma.order.update({
@@ -313,12 +318,12 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
       batchId: batch.id,
       rowNumber: row.rowNumber,
       subOrderNo: row.subOrderNo,
-      status: already ? "Updated" : "Success",
+      status: already || pending ? "Updated" : "Success",
       message: `${data.returnType} recorded as ${row.returnStatus}.`,
     });
   }
 
-  if (created.length) await prisma.returnRecord.createMany({ data: created });
+  if (created.size) await prisma.returnRecord.createMany({ data: [...created.values()] });
   if (importRows.length) await prisma.importRow.createMany({ data: importRows });
 
   if (waiting) errors.push(`${waiting} returns are waiting for their orders to be imported.`);
@@ -327,10 +332,10 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
     where: { id: batch.id },
     data: {
       totalRows,
-      newOrders: created.length,
+      newOrders: created.size,
       updatedOrders: updated,
       duplicateRows: 0,
-      status: created.length + updated === 0 ? "Failed" : "Completed",
+      status: created.size + updated === 0 ? "Failed" : "Completed",
       notes: errors.length ? `Completed with ${errors.length} notes.` : "Completed cleanly.",
     },
   });
@@ -339,7 +344,7 @@ async function executeReturns(table: Table, fileName: string, fileSize: number, 
     batchId: batch.id,
     fileName,
     totalRows,
-    newOrders: created.length,
+    newOrders: created.size,
     updatedOrders: updated,
     duplicateRows: 0,
     unknownSkus: [],

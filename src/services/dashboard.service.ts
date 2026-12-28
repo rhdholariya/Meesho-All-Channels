@@ -85,6 +85,8 @@ export function calculateOrderNetProfit(
       petrolTransportCharge: number;
       otherCharge: number;
       customerReturnCharge: number;
+      /** What this SKU usually settles at, used until the channel reports the real figure. */
+      defaultSettlement: number;
       // Required, so a query that forgets to load the SKU's saved rates does not compile
       rtoRate: number | null;
       customerReturnRate: number | null;
@@ -101,7 +103,15 @@ export function calculateOrderNetProfit(
       p.otherCharge
     : 0;
   const orderCost = basePadtar * order.quantity;
-  const grossMargin = order.expectedSettlement - orderCost;
+
+  // A channel reports an order's money days or weeks after it ships. Flipkart's profit
+  // report stops a few days short of today, so the newest orders have none yet. Counting
+  // their revenue as zero books the cost as a straight loss and makes recent weeks look
+  // far worse than they are, so the SKU's usual settlement stands in until the real figure
+  // arrives. Nothing else uses this: what the channel has actually reported is kept apart.
+  const reported = order.expectedSettlement;
+  const expected = reported !== 0 ? reported : (p?.defaultSettlement ?? 0) * order.quantity;
+  const grossMargin = expected - orderCost;
 
   const retStatus = (order.returnStatus || "").toLowerCase();
   const orderStatus = (order.liveOrderStatus || "").toLowerCase();
@@ -134,6 +144,7 @@ const COST_FIELDS = {
   petrolTransportCharge: true,
   otherCharge: true,
   customerReturnCharge: true,
+  defaultSettlement: true,
   rtoRate: true,
   customerReturnRate: true,
 } as const;

@@ -91,7 +91,10 @@ makes recent weeks read far worse than they are.
 
 Its calendar stops a few days short of today, because Flipkart waits for the 15-day return
 window before it will state a profit. Orders newer than that have no money against them
-until the next run.
+until the next run, so the profit estimate values them at the SKU's **Bank Settlement
+Amount** under Products until the real figure arrives. Set that field per product, or
+recent orders will be counted as pure cost. The Expected Settlement and Pending figures
+never use it: they show only what the channel has actually reported.
 
 ## First setup
 

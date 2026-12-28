@@ -283,6 +283,7 @@ export async function getOrders(options?: OrderFilterOptions) {
               petrolTransportCharge: true,
               otherCharge: true,
               customerReturnCharge: true,
+              defaultSettlement: true,
               rtoRate: true,
               customerReturnRate: true,
             },

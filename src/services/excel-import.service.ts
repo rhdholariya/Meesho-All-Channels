@@ -375,10 +375,19 @@ export async function writeImportChunk(rows: ParsedRow[], batchId: string, settl
             }
           : {};
 
+        // A report that says only "returned" cannot tell a courier return from a customer
+        // one. When the order already knows which it was, that stands: otherwise a courier
+        // return would be relabelled a customer return and counted as both.
+        const knownReturn = (existing.returnStatus ?? "None") !== "None" ? existing.returnStatus : null;
+        const agreedStatus =
+          knownReturn && /return|rto/i.test(liveOrderStatus) && liveOrderStatus !== knownReturn
+            ? knownReturn
+            : liveOrderStatus;
+
         if (!earlier) await tx.order.update({
           where: { id: existing.id },
           data: {
-            liveOrderStatus,
+            liveOrderStatus: agreedStatus,
             ...money,
             // The orders report is the only one that knows these, so it always fills them in.
             ...(dispatchDate && { dispatchDate }),

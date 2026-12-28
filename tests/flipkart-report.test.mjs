@@ -300,3 +300,27 @@ test("the Profit and Loss report counts returned units instead of naming a type"
   assert.equal(courier.returnStatus, "Courier RTO");
   assert.equal(courier.reverseShippingFee, 0);
 });
+
+test("a courier return is never relabelled a customer return by the P&L status", async () => {
+  // Flipkart writes RETURNED for both kinds. Only the RTO and RVP columns tell them apart,
+  // and getting this wrong put the same order in both the return and the RTO count.
+  const wb = await book("Orders P&L", {
+    ...PANDL_HEADERS,
+    A3: "2026-12-08", C3: "339360676666319100", D3: "skirt_cream_01", H3: "RETURNED",
+    J3: 1, K3: 1, L3: 1, M3: 0, Q3: 0, BD3: 0, BE3: 0, BF3: 0,
+    A4: "2026-12-07", C4: "339347125591845100", D4: "skirt_cream_01", H4: "RETURNED",
+    J4: 1, K4: 1, L4: 0, M4: 1, Q4: 0, AI4: -174, BD4: -174, BE4: -174, BF4: 0,
+    A5: "2026-12-09", C5: "339360676666319101", D5: "skirt_cream_01", H5: "CANCELLED",
+    J5: 1, K5: 1, L5: 0, M5: 0, N5: 1, Q5: 0, BD5: 0, BE5: 0, BF5: 0,
+  }, ["Overall Summary"]);
+
+  const found = detectFlipkartReport(wb);
+  const [rto, rvp, cancelled] = [...dataRows(found.table, found.report)];
+  assert.equal(rto.liveOrderStatus, "Courier RTO");
+  assert.equal(rto.returnStatus, "Courier RTO");
+  assert.equal(rvp.liveOrderStatus, "Customer Return");
+  assert.equal(rvp.returnStatus, "Customer Return");
+  // A cancelled order is not a return, whatever the unit columns say.
+  assert.equal(cancelled.liveOrderStatus, "Cancelled");
+  assert.equal(cancelled.returnStatus, "None");
+});

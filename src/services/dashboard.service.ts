@@ -273,8 +273,11 @@ export async function getDashboardData(filters?: DashboardFilter) {
     const status = (o.liveOrderStatus || "").toLowerCase();
     const retStatus = (o.returnStatus || "").toLowerCase();
 
-    const isReturn = retStatus.includes("customer return") || status.includes("return");
+    // An order is a courier return or a customer return, never both. A channel that reports
+    // only "returned" would otherwise land in both counts and the two would not add up to
+    // the returns the channel itself shows.
     const isRto = retStatus.includes("courier rto") || status.includes("rto");
+    const isReturn = !isRto && (retStatus.includes("customer return") || status.includes("return"));
 
     // Owner's rule: every unique sub order whose payment is completed or scheduled, including
     // returns and RTO. On Meesho an order enters the payment cycle once it is delivered, so
@@ -324,8 +327,9 @@ export async function getDashboardData(filters?: DashboardFilter) {
   const estimatedNetProfit = roundToTwo(totalNetProfit);
   const avgProfitPerOrder = totalOrders > 0 ? roundToTwo(estimatedNetProfit / totalOrders) : 0;
 
-  const returnRate = totalDelivered > 0 ? roundToTwo((processedReturns / totalDelivered) * 100) : 0;
-  const rtoRate = totalDelivered > 0 ? roundToTwo((processedRto / totalDelivered) * 100) : 0;
+  // The rate is worked out from the same count the card shows, so the two agree.
+  const returnRate = totalDelivered > 0 ? roundToTwo((totalCustomerReturns / totalDelivered) * 100) : 0;
+  const rtoRate = totalDelivered > 0 ? roundToTwo((totalCourierRto / totalDelivered) * 100) : 0;
 
   // 3. Claims count & amount
   const pendingClaimsData = await prisma.claimRecord.aggregate({

@@ -189,9 +189,14 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
   // seller), so reading it as the order's own status would mark a return as delivered to
   // the customer. Without the orders report an order stays Shipped, which is the truth:
   // the money is settling, and what happened to the parcel is not in this file.
-  // The P&L does report a real order status, so it is read like the orders report.
+  // The P&L says RETURNED for a parcel the customer sent back and for one the courier
+  // never delivered, so its status alone cannot tell them apart. Its RTO and RVP columns
+  // can, and they decide; otherwise every courier return would read as a customer return.
+  const pandlStatus = orderStatusOf(cellOf(table, row, "order status"));
   const liveOrderStatus = isPandl
-    ? orderStatusOf(cellOf(table, row, "order status"))
+    ? returnType !== "None" && pandlStatus !== "Cancelled"
+      ? returnType
+      : pandlStatus
     : isPayment
     ? returnType === "None"
       ? "Shipped"

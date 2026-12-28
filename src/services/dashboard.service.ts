@@ -273,10 +273,15 @@ export async function getDashboardData(filters?: DashboardFilter) {
     const status = (o.liveOrderStatus || "").toLowerCase();
     const retStatus = (o.returnStatus || "").toLowerCase();
 
-    // Owner's rule: every unique sub order whose payment is completed or scheduled, including returns and RTO.
-    if (money.processed) totalDelivered++;
     const isReturn = retStatus.includes("customer return") || status.includes("return");
     const isRto = retStatus.includes("courier rto") || status.includes("rto");
+
+    // Owner's rule: every unique sub order whose payment is completed or scheduled, including
+    // returns and RTO. On Meesho an order enters the payment cycle once it is delivered, so
+    // that stands in for delivery. Flipkart pays later and says outright what became of an
+    // order, so a status that reports the parcel reaching the customer counts too; otherwise
+    // an order delivered this week would be missing until its payment report arrives.
+    if (money.processed || status.includes("deliver") || isReturn || isRto) totalDelivered++;
     if (isReturn) totalCustomerReturns++;
     if (isRto) totalCourierRto++;
     // Rates compare like with like: only orders that are in the delivered count.

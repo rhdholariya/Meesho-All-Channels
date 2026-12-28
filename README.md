@@ -66,6 +66,10 @@ either way.
 1. **Reports > Fulfilment > Orders** — last 7 days
 2. **Reports > Fulfilment > Returns** — last 7 days
 
+Both are **scheduled to generate themselves daily** (Report Centre > Scheduled, every 1 day
+from 29 Dec 2026), so there is nothing to request: open the Report Centre, download the two
+that are waiting, and upload them here.
+
 Always orders first: a return and a payment both attach to an order that must already exist.
 Those two keep the order list, statuses and returns current. Neither carries any money.
 
@@ -117,6 +121,23 @@ Expected Settlement and Pending never use it; they show only what Flipkart has r
 on their own sheets in the payout files, outside the Orders sheet. They affect what reaches
 your bank but never appear here, which is one reason the app's pending total and Flipkart's
 "Total Outstanding" differ by a little.
+
+### Automatic sync, once Flipkart approves it
+
+Flipkart has a Seller API that would remove the uploading altogether. Its Reports API serves
+the same files this app already parses — `orders_report`, `returns_report`, `profit_loss_report`
+and `settled_transaction_ledger` — over plain HTTPS, so unlike the Meesho browser sync it can
+run from a hosted function on a daily schedule.
+
+Credentials are made at **Manage Profile > Developer Access > Self Access**. It is not
+self-service despite appearances: submitting the form returns "Sent for Approval", and
+Flipkart telephones or emails the registered contact to approve it, "within 7 working days".
+An access shows **Pending** until then. One was created on 28 Dec 2026 as "Seller Hub All
+Channels" and is waiting.
+
+Authentication is OAuth 2.0 client credentials against
+`https://api.flipkart.net/oauth-service/oauth/token`, with the API key and secret as HTTP
+Basic. Tokens last around 60 days. Nothing in this app uses it yet.
 
 ## First setup
 

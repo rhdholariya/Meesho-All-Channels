@@ -41,6 +41,7 @@ with a UUID, so each one is recognised by its sheets and column headings, never 
 | **Settled Transactions** | Payment Reports | Money received, its NEFT ID and payment date |
 | **Total Outstanding Payment Transaction Details** | Payment Reports | Money still owed and its due date |
 | **Returns** | Fulfilment Reports | Reverse shipments: type, stage, reason, courier, dates |
+| **Profit and Loss** | Payment Reports | Everything per order, including **what Flipkart still owes** |
 
 Both payment reports share one layout but put their columns in different places, so every
 column is found by its heading. Their data starts on row 4, under a group heading, the real
@@ -67,6 +68,7 @@ must already exist.
 | **Daily** | Orders | Reports > Fulfilment > Orders | last 7 days, or since your last upload |
 | **Daily** | Returns | Reports > Fulfilment > Returns | last 7 days |
 | **Weekly, and on the 1st** | Settled Transactions | Reports > Payment > Settled Transactions | **31 days maximum** |
+| **Weekly** | Profit and Loss | Reports > Payment > Profit and Loss Report | ends 4 days ago at the latest |
 
 Request a report, wait for its row to say **Generated**, then Download and upload the file
 on the Import page. A report is safe to upload twice: rows already saved are updated, not
@@ -80,11 +82,16 @@ custom dates. Two months means two requests.
 touches a settlement already recorded; it only fills in status, dispatch date, product title
 and FSN. The money comes from Settled Transactions alone.
 
-**What is not available.** Flipkart no longer offers a per-order report of money it still
-owes you. "Total Outstanding Amount" on the Payments page is a single figure with nothing
-behind it to import, so an order that has shipped but not been paid shows no settlement here
-until it appears in a Settled Transactions report. Until then its cost counts against profit
-and its revenue does not, which makes recent weeks read worse than they are.
+**Money still owed comes from the Profit and Loss report.** Its "Amount Pending" column is
+the only per-order figure Flipkart publishes for money it has not paid yet; the Settled
+Transactions report lists only what has already gone out, and "Total Outstanding Amount" on
+the Payments page is a single number with nothing behind it. Without the P&L report an order
+that has shipped but not been paid carries its cost against profit and no revenue, which
+makes recent weeks read far worse than they are.
+
+Its calendar stops a few days short of today, because Flipkart waits for the 15-day return
+window before it will state a profit. Orders newer than that have no money against them
+until the next run.
 
 ## First setup
 

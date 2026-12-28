@@ -239,3 +239,64 @@ test("several reverse shipments of one order item collapse to the newest", async
   assert.equal(rows[1].returnStatus, "Delivered");
   assert.equal(rows[1].awbNumber, "FMPR2");
 });
+
+/* The Profit and Loss report heads its columns twice: a group row, then a detail row that
+   repeats most of the names. Only the detail row names the return columns. */
+const PANDL_HEADERS = {
+  A1: "Order Date", B1: "Order ID", C1: "Order Item ID", D1: "SKU Name", H1: "Order Status",
+  J1: "Gross Units", K1: "Returned & Cancelled Units",
+  L1: "Returned & Cancelled Units (Breakup)", M1: "Returned & Cancelled Units (Breakup)", N1: "Returned & Cancelled Units (Breakup)",
+  Q1: "Order Item Value", AB1: "Total Expenses (INR)", BD1: "Bank Settlement [Projected] (INR)",
+  BE1: "Amount Settled (INR)", BF1: "Amount Pending (INR)",
+  A2: "Order Date", B2: "Order ID", C2: "Order Item ID", D2: "SKU Name", H2: "Order Status",
+  J2: "Gross Units", K2: "Returned & Cancelled Units",
+  L2: "RTO (Logistics Return)", M2: "RVP (Customer Return)", N2: "Cancelled Units",
+  Q2: "Order Item Value", AC2: "Commission Fee", AG2: "Forward Shipping Fee", AI2: "Reverse Shipping Fee",
+  AR2: "Taxes (GST)", AS2: "Taxes (TCS)", AT2: "Taxes (TDS)",
+  BD2: "Bank Settlement [Projected] (INR)", BE2: "Amount Settled (INR)", BF2: "Amount Pending (INR)",
+  BK2: "Payment Date", BM2: "NEFT ID",
+};
+
+test("the Profit and Loss report is the one that says what is still owed", async () => {
+  const wb = await book("Orders P&L", {
+    ...PANDL_HEADERS,
+    A3: "2026-12-15", B3: "OD339413999957160100", C3: "339413999957160100", D3: "ROOC_1",
+    H3: "DELIVERED", J3: 1, Q3: 342.0, AS3: -1.305, AT3: -0.261,
+    BD3: 272.434, BE3: 0, BF3: 272.434, BK3: "2026-12-28", BM3: "NA",
+  }, ["Overall Summary", "SKU-level P&L"]);
+
+  const found = detectFlipkartReport(wb);
+  assert.equal(found.report, "PANDL");
+  // The detail row, not the group row above it, or the return columns would be missing.
+  assert.equal(found.table.firstDataRow, 3);
+
+  const [row] = [...dataRows(found.table, found.report)];
+  assert.equal(rowProblem(row), null);
+  assert.equal(row.subOrderNo, "339413999957160100");
+  assert.equal(row.sku, "ROOC_1");
+  assert.equal(row.liveOrderStatus, "Delivered");
+  assert.equal(row.settlement, 272.43);
+  assert.equal(row.settled, 0);
+  assert.equal(row.pending, 272.43);
+  assert.ok(row.hasMoney);
+});
+
+test("the Profit and Loss report counts returned units instead of naming a type", async () => {
+  const wb = await book("Orders P&L", {
+    ...PANDL_HEADERS,
+    A3: "2026-12-07", C3: "339347125591845100", D3: "skirt_cream_01", H3: "RETURN_REQUESTED",
+    J3: 2, K3: 2, L3: 0, M3: 2, Q3: 0, AI3: -314, AR3: -15.7,
+    BD3: -329.7, BE3: -329.7, BF3: 0, BK3: "2026-12-21", BM3: "NFT-/XUTR/DEUTH026",
+    A4: "2026-12-08", C4: "339360676666319100", D4: "skirt_cream_01", H4: "RETURNED",
+    J4: 1, K4: 1, L4: 1, M4: 0, Q4: 0, BD4: 0, BE4: 0, BF4: 0,
+  }, ["Overall Summary"]);
+
+  const found = detectFlipkartReport(wb);
+  const [customer, courier] = [...dataRows(found.table, found.report)];
+  assert.equal(customer.returnStatus, "Customer Return");
+  assert.equal(customer.reverseShippingFee, -314);
+  assert.equal(customer.settled, -329.7);
+  // A courier return costs nothing: Flipkart charges reverse shipping only on RVP.
+  assert.equal(courier.returnStatus, "Courier RTO");
+  assert.equal(courier.reverseShippingFee, 0);
+});

@@ -16,13 +16,14 @@
  * found by its heading.
  */
 
-export type FlipkartReport = "ORDERS" | "SETTLED" | "OUTSTANDING" | "RETURNS";
+export type FlipkartReport = "ORDERS" | "SETTLED" | "OUTSTANDING" | "RETURNS" | "PANDL";
 
 export const FLIPKART_REPORT_NAMES: Record<FlipkartReport, string> = {
   ORDERS: "Orders",
   SETTLED: "Settled Transactions",
   OUTSTANDING: "Total Outstanding Payment Transaction Details",
   RETURNS: "Returns",
+  PANDL: "Profit and Loss Report",
 };
 
 /**
@@ -35,8 +36,8 @@ export const FLIPKART_REPORT_NAMES: Record<FlipkartReport, string> = {
 export function normalizeHeader(value: unknown): string {
   return String(value ?? "")
     .replace(/\s*\n[\s\S]*$/, "")
-    .replace(/\[[^\]]*\]\s*$/, "")
-    .replace(/\((?:rs\.?|₹|%|in\s+kgs)\)/gi, "")
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\((?:rs\.?|inr|₹|%|in\s+kgs)\)/gi, "")
     .replace(/[_\s]+/g, " ")
     .trim()
     .toLowerCase();

@@ -109,15 +109,15 @@ function toParsedRow(row: FlipkartRow, report: FlipkartReport, productId: string
 }
 
 /** Every payment of one order item, as this report lists it. */
-function toSettlementRow(row: FlipkartRow, report: FlipkartReport, reportDate: string): Omit<SettlementRow, "part"> {
-  const paid = report === "SETTLED" && !!row.neftId && !!row.paymentDay;
+function toSettlementRow(row: FlipkartRow, report: FlipkartReport, reportDate: string, override?: { paid: boolean; amount: number }): Omit<SettlementRow, "part"> {
+  const paid = override ? override.paid : report === "SETTLED" && !!row.neftId && !!row.paymentDay;
   return {
     subOrderNo: row.subOrderNo,
-    payKey: paid ? row.neftId! : DUE,
+    payKey: paid ? row.neftId ?? `NA ${row.paymentDay}` : DUE,
     paid,
     neftId: paid ? row.neftId : null,
     paymentDate: row.paymentDay,
-    amount: row.settlement,
+    amount: override ? override.amount : row.settlement,
     orderStatus: row.liveOrderStatus,
     saleAmount: row.saleAmount,
     saleReturnAmount: Math.abs(row.refund),
@@ -127,6 +127,22 @@ function toSettlementRow(row: FlipkartRow, report: FlipkartReport, reportDate: s
     claims: Math.max(0, row.protectionFund),
     reportDate,
   };
+}
+
+/**
+ * The Profit and Loss report splits one order's money in two: what Flipkart has paid and
+ * what it still owes. It is the only report that says what is owed per order, so each side
+ * becomes its own settlement row.
+ */
+function pandlSettlementRows(row: FlipkartRow, reportDate: string): Omit<SettlementRow, "part">[] {
+  const rows: Omit<SettlementRow, "part">[] = [];
+  if (row.settled !== 0 && row.neftId && row.paymentDay) {
+    rows.push(toSettlementRow(row, "PANDL", reportDate, { paid: true, amount: row.settled }));
+  }
+  if (row.pending !== 0) {
+    rows.push(toSettlementRow(row, "PANDL", reportDate, { paid: false, amount: row.pending }));
+  }
+  return rows;
 }
 
 /**
@@ -429,7 +445,8 @@ export async function executeFlipkartImport(
       continue;
     }
 
-    if (row.hasMoney) settlementRows.push(toSettlementRow(row, report, reportDate));
+    if (report === "PANDL") settlementRows.push(...pandlSettlementRows(row, reportDate));
+    else if (row.hasMoney) settlementRows.push(toSettlementRow(row, report, reportDate));
 
     if (seen.has(row.subOrderNo)) {
       duplicateRows++;

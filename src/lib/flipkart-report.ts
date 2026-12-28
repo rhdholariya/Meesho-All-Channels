@@ -43,10 +43,14 @@ export function readTable(sheet: ExcelJS.Worksheet): Table | null {
       if (name && !columns.has(name)) columns.set(name, col);
     });
     const isPaymentHeader = columns.has("order item id") && columns.has("bank settlement value");
+    // The Profit and Loss report: the only one that says what is still owed per order. It
+    // heads its columns twice, a group row above a detail row that repeats most names, so
+    // the detail row is told apart by a name only it carries.
+    const isPandlHeader = columns.has("amount pending") && columns.has("rvp (customer return)");
     const isOrderHeader = columns.has("order item id") && columns.has("order item status");
     const isReturnHeader = columns.has("order item id") && columns.has("return id");
     if (isPaymentHeader) return { sheet, columns, firstDataRow: r + 2 };
-    if (isOrderHeader || isReturnHeader) return { sheet, columns, firstDataRow: r + 1 };
+    if (isPandlHeader || isOrderHeader || isReturnHeader) return { sheet, columns, firstDataRow: r + 1 };
   }
   return null;
 }
@@ -55,6 +59,13 @@ export function readTable(sheet: ExcelJS.Worksheet): Table | null {
 export function detectFlipkartReport(workbook: ExcelJS.Workbook): { report: FlipkartReport; table: Table } | null {
   const sheets = workbook.worksheets;
   const names = sheets.map((s) => s.name.toLowerCase());
+
+  // The Profit and Loss report keeps its rows on their own sheet, beside summaries.
+  const pandlSheet = sheets.find((s) => s.name.toLowerCase().includes("orders p&l"));
+  if (pandlSheet) {
+    const table = readTable(pandlSheet);
+    if (table?.columns.has("amount pending")) return { report: "PANDL", table };
+  }
 
   // The payment reports both call their main sheet "Orders" and carry many more besides.
   const ordersSheet = sheets.find((s) => s.name.toLowerCase() === "orders") ?? sheets[0];
@@ -131,6 +142,9 @@ export interface FlipkartRow {
   courierName: string | null;
   awbNumber: string | null;
   hasMoney: boolean;
+  /** Profit and Loss only: money Flipkart has paid, and money it still owes. */
+  settled: number;
+  pending: number;
 }
 
 /** Why a Flipkart row cannot be saved, or null when it is fine. */
@@ -148,11 +162,12 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
   const subOrderNo = orderItemId(firstOf(table, row, ["order item id"]));
   if (!subOrderNo) return null;
 
-  const isPayment = report === "SETTLED" || report === "OUTSTANDING";
-  const skuRaw = firstOf(table, row, ["seller sku", "sku"]);
+  const isPayment = report === "SETTLED" || report === "OUTSTANDING" || report === "PANDL";
+  const isPandl = report === "PANDL";
+  const skuRaw = firstOf(table, row, ["seller sku", "sku name", "sku"]);
   const options = skuCandidates(skuRaw);
-  const quantityRaw = money(cellOf(table, row, "quantity"));
-  const saleAmount = money(firstOf(table, row, ["sale amount"]));
+  const quantityRaw = money(firstOf(table, row, ["quantity", "gross units"]));
+  const saleAmount = money(firstOf(table, row, ["sale amount", "order item value"]));
   const quantity = Math.max(1, Math.round(quantityRaw || 1));
 
   const otherFees = roundToTwo(
@@ -160,14 +175,24 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
       .reduce((sum, name) => sum + money(cellOf(table, row, name)), 0)
   );
 
-  const returnType = returnTypeOf(cellOf(table, row, "return type"), cellOf(table, row, "item return status"));
+  // The P&L counts returned units in their own columns instead of naming a return type.
+  const returnType = isPandl
+    ? money(cellOf(table, row, "rto (logistics return)")) > 0
+      ? "Courier RTO"
+      : money(cellOf(table, row, "rvp (customer return)")) > 0
+      ? "Customer Return"
+      : "None"
+    : returnTypeOf(cellOf(table, row, "return type"), cellOf(table, row, "item return status"));
 
   // Only the orders report says what became of the order. A payment report's "Item Return
   // Status" is about the parcel coming back ("Product Delivered" means it reached the
   // seller), so reading it as the order's own status would mark a return as delivered to
   // the customer. Without the orders report an order stays Shipped, which is the truth:
   // the money is settling, and what happened to the parcel is not in this file.
-  const liveOrderStatus = isPayment
+  // The P&L does report a real order status, so it is read like the orders report.
+  const liveOrderStatus = isPandl
+    ? orderStatusOf(cellOf(table, row, "order status"))
+    : isPayment
     ? returnType === "None"
       ? "Shipped"
       : returnType
@@ -187,28 +212,30 @@ export function readRow(table: Table, report: FlipkartReport, rowNumber: number)
     quantity,
     productGst: Math.abs(money(cellOf(table, row, "item gst rate"))) || 5,
     saleAmount: roundToTwo(saleAmount),
-    settlement: roundToTwo(money(cellOf(table, row, "bank settlement value"))),
-    commission: roundToTwo(money(cellOf(table, row, "commission"))),
+    settlement: roundToTwo(money(firstOf(table, row, ["bank settlement value", "bank settlement"]))),
+    commission: roundToTwo(money(firstOf(table, row, ["commission", "commission fee"]))),
     commissionRate: money(cellOf(table, row, "commission rate")),
     fixedFee: roundToTwo(money(cellOf(table, row, "fixed fee"))),
     collectionFee: roundToTwo(money(cellOf(table, row, "collection fee"))),
     pickAndPackFee: roundToTwo(money(cellOf(table, row, "pick and pack fee"))),
-    shippingFee: roundToTwo(money(cellOf(table, row, "shipping fee"))),
+    shippingFee: roundToTwo(money(firstOf(table, row, ["shipping fee", "forward shipping fee"]))),
     reverseShippingFee: roundToTwo(money(cellOf(table, row, "reverse shipping fee"))),
     otherFees,
-    gstOnFees: roundToTwo(money(cellOf(table, row, "gst on mp fees"))),
-    tcs: roundToTwo(money(cellOf(table, row, "tcs"))),
-    tds: roundToTwo(money(cellOf(table, row, "tds"))),
+    gstOnFees: roundToTwo(money(firstOf(table, row, ["gst on mp fees", "taxes (gst)"]))),
+    tcs: roundToTwo(money(firstOf(table, row, ["tcs", "taxes (tcs)"]))),
+    tds: roundToTwo(money(firstOf(table, row, ["tds", "taxes (tds)"]))),
     refund: roundToTwo(money(cellOf(table, row, "refund"))),
     protectionFund: roundToTwo(money(cellOf(table, row, "protection fund"))),
     neftId: cleanCell(cellOf(table, row, "neft id")) || null,
-    paymentDay: report === "SETTLED" ? flipkartDay(cellOf(table, row, "payment date")) : flipkartDay(cellOf(table, row, "due date")),
+    paymentDay: report === "OUTSTANDING" ? flipkartDay(cellOf(table, row, "due date")) : flipkartDay(cellOf(table, row, "payment date")),
     returnStatus: returnType,
     returnStage: null,
     returnReason: cleanCell(firstOf(table, row, ["return reason", "cancellation reason"])) || null,
     courierName: cleanCell(firstOf(table, row, ["delivery logistics partner", "pickup logistics partner"])) || null,
     awbNumber: cleanCell(firstOf(table, row, ["delivery tracking id", "tracking id"])) || null,
     hasMoney: isPayment,
+    settled: isPandl ? roundToTwo(money(cellOf(table, row, "amount settled"))) : 0,
+    pending: isPandl ? roundToTwo(money(cellOf(table, row, "amount pending"))) : 0,
   };
 }
 

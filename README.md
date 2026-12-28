@@ -42,6 +42,7 @@ with a UUID, so each one is recognised by its sheets and column headings, never 
 | **Total Outstanding Payment Transaction Details** | Payment Reports | Money still owed and its due date |
 | **Returns** | Fulfilment Reports | Reverse shipments: type, stage, reason, courier, dates |
 | **Profit and Loss** | Payment Reports | Everything per order, including **what Flipkart still owes** |
+| **Next Payment Transaction Details** | Payments page, not Report Centre | The real figure for each **upcoming** payout, per order |
 
 Both payment reports share one layout but put their columns in different places, so every
 column is found by its heading. Their data starts on row 4, under a group heading, the real
@@ -69,6 +70,7 @@ must already exist.
 | **Daily** | Returns | Reports > Fulfilment > Returns | last 7 days |
 | **Weekly, and on the 1st** | Settled Transactions | Reports > Payment > Settled Transactions | **31 days maximum** |
 | **Weekly** | Profit and Loss | Reports > Payment > Profit and Loss Report | ends 4 days ago at the latest |
+| **Before each payout** | Next Payment Transaction Details | Payments > click an Upcoming Payment card > Request Download | that payout only |
 
 Request a report, wait for its row to say **Generated**, then Download and upload the file
 on the Import page. A report is safe to upload twice: rows already saved are updated, not
@@ -81,6 +83,12 @@ custom dates. Two months means two requests.
 **Orders carry no money.** The orders report has no settlement columns at all, so it never
 touches a settlement already recorded; it only fills in status, dispatch date, product title
 and FSN. The money comes from Settled Transactions alone.
+
+**The real figure for an upcoming payout** is on the Payments page, not in the Report Centre.
+Clicking an Upcoming Payment card opens its order-by-order breakdown, and **Request Download**
+there produces a "Next Payment Transaction Details" report, which then appears in the Report
+Centre like any other. It is laid out exactly like the Outstanding report, so the app reads it
+with no extra work. One payout at a time: ask for each card separately.
 
 **Money still owed comes from the Profit and Loss report.** Its "Amount Pending" column is
 the only per-order figure Flipkart publishes for money it has not paid yet; the Settled

@@ -35,6 +35,8 @@ import {
   Tag,
   useToast,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
@@ -48,6 +50,9 @@ const paymentColumns: Column<any>[] = [
 ];
 
 export default function OrderDetailPage() {
+  // Labels follow the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const params = useParams();
@@ -123,7 +128,7 @@ export default function OrderDetailPage() {
               <EmptyState
                 icon={AlertTriangle}
                 title="Order not found"
-                description={`No order exists with Sub Order ID ${subOrderId}.`}
+                description={`No order exists with ${channel.orderIdLabel} ${subOrderId}.`}
                 action={<LinkButton href="/orders" icon={ArrowLeft}>Return to Orders List</LinkButton>}
               />
             )}
@@ -217,7 +222,7 @@ export default function OrderDetailPage() {
               <ContentSection title="Order Information" bodyClassName="p-4 sm:p-5">
                 <DetailList
                   items={[
-                    { label: "Sub Order No", value: <SubOrderId value={order.subOrderNo} />, wide: true },
+                    { label: channel.orderIdLabel, value: <SubOrderId value={order.subOrderNo} />, wide: true },
                     { label: "Order Date", value: formatDate(order.orderDate) },
                     { label: "Dispatch Date", value: formatDate(order.dispatchDate) },
                     { label: "Quantity", value: `${order.quantity} unit` },
@@ -230,7 +235,7 @@ export default function OrderDetailPage() {
             </div>
 
             <div>
-              <SubHeading className="mb-2">Detailed Meesho deductions and charges</SubHeading>
+              <SubHeading className="mb-2">Detailed {channel.name} deductions and charges</SubHeading>
               <MetricGroup columns="4c">
                 <MetricCard compact label="Shipping Charge" value={formatCurrency(order.shippingCharge)} />
                 <MetricCard compact label="TCS Deduction" value={formatCurrency(order.tcs)} />
@@ -244,7 +249,7 @@ export default function OrderDetailPage() {
         {activeTab === "payments" && (
           <ContentSection
             title="Payment Reconciliation"
-            description="Expected settlement from Meesho report vs actual bank receipts"
+            description={`Expected settlement from the ${channel.name} report vs actual bank receipts`}
             actions={
               <Button variant="primary" icon={Plus} onClick={() => setShowPayModal(true)}>Record Bank Payment</Button>
             }
@@ -341,7 +346,7 @@ export default function OrderDetailPage() {
         )}
 
         {activeTab === "claims" && (
-          <ContentSection title="Meesho Claims">
+          <ContentSection title={`${channel.name} Claims`}>
             {order.claimsList && order.claimsList.length > 0 ? (
               <ul className="divide-y divide-line">
                 {order.claimsList.map((c: any) => (
@@ -399,7 +404,7 @@ export default function OrderDetailPage() {
         open={showPayModal}
         onClose={() => setShowPayModal(false)}
         title="Record Bank Payout"
-        description={`Amount credited to your bank account for Sub Order ${order.subOrderNo}`}
+        description={`Amount credited to your bank account for ${channel.orderIdLabel} ${order.subOrderNo}`}
       >
         <OverlayForm
           onSubmit={handleRecordPayment}

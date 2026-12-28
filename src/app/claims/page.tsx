@@ -39,6 +39,8 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { formatCurrency, formatDate, formatDateOnly, formatNumber } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
@@ -53,7 +55,7 @@ const RESOLUTIONS = [
   { value: "Closed", label: "Closed" },
 ];
 
-/** Days left to reopen a ticket, or null when Meesho gives no date or it has passed. */
+/** Days left to reopen a ticket, or null when the channel gives no date or it has passed. */
 function reopenDaysLeft(c: any): number | null {
   if (!c.reopenUntil) return null;
   const days = Math.ceil((new Date(c.reopenUntil).getTime() + 86400000 - Date.now()) / 86400000);
@@ -63,6 +65,9 @@ function reopenDaysLeft(c: any): number | null {
 const claimAmountText = (c: any) => (c.claimAmount > 0 ? <CurrencyDisplay value={c.claimAmount} className="font-medium" /> : <span className="text-ink-2">Not set</span>);
 
 export default function ClaimsPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [summary, setSummary] = useState<any>({});
@@ -213,7 +218,7 @@ export default function ClaimsPage() {
   ];
 
   const columns: Column<any>[] = [
-    { key: "id", header: "Sub Order ID", cell: (c) => <SubOrderId value={c.subOrderNo} className="max-w-[240px]" /> },
+    { key: "id", header: channel.orderIdLabel, cell: (c: any) => <SubOrderId value={c.subOrderNo} className="max-w-[240px]" /> },
     {
       key: "ticket",
       header: "Ticket ID",
@@ -225,7 +230,7 @@ export default function ClaimsPage() {
       cell: (c) => (
         <div className="space-y-0.5">
           <StatusBadge status={c.status} />
-          {c.ticketStatus && <p className="text-xs text-ink-2">Meesho: {c.ticketStatus}</p>}
+          {c.ticketStatus && <p className="text-xs text-ink-2">{channel.name}: {c.ticketStatus}</p>}
         </div>
       ),
     },
@@ -294,7 +299,7 @@ export default function ClaimsPage() {
     <>
       <PageHeader
         title="Claims Management"
-        description="Track damaged parcels, wrong/missing returns, and recovery payouts from Meesho"
+        description={`Track damaged parcels, wrong/missing returns, and recovery payouts from ${channel.name}`}
       />
 
       <PageContainer>
@@ -312,7 +317,7 @@ export default function ClaimsPage() {
             tone={summary.pendingCount > 0 ? "warning" : "default"}
             loading={firstLoad}
             value={formatNumber(summary.pendingCount || 0)}
-            description="Awaiting Meesho ticket resolution"
+            description={`Awaiting ${channel.name} ticket resolution`}
           />
           <MetricCard
             label="Approved Claims"
@@ -336,7 +341,7 @@ export default function ClaimsPage() {
             <div className="flex min-w-0 grow basis-full flex-wrap gap-2 sm:basis-96">
               <SearchInput
                 label="Search claims"
-                placeholder="Search Sub Order ID, Ticket ID, SKU, Issue..."
+                placeholder={`Search ${channel.orderIdLabel}, Ticket ID, SKU, Issue...`}
                 value={search}
                 onChange={onFilter(setSearch)}
                 className="w-full sm:w-80"
@@ -444,7 +449,7 @@ export default function ClaimsPage() {
               <DetailList
                 items={[
                   { label: "Status", value: <StatusBadge status={detailClaim.status} /> },
-                  { label: "Meesho Ticket Status", value: detailClaim.ticketStatus || "-" },
+                  { label: `${channel.name} Ticket Status`, value: detailClaim.ticketStatus || "-" },
                   { label: "Claim Type", value: detailClaim.claimType },
                   { label: "Issue", value: detailClaim.issue || "-" },
                   { label: "Created", value: formatDate(detailClaim.submittedDate) },
@@ -452,7 +457,7 @@ export default function ClaimsPage() {
                   { label: "Reopen Until", value: formatDateOnly(detailClaim.reopenUntil) },
                   { label: "CPP Flag", value: detailClaim.cppFlag || "-" },
                   { label: "Reference No", value: detailClaim.claimReference || "-" },
-                  { label: "Source", value: detailClaim.ticketId ? "Meesho ticket" : detailClaim.source },
+                  { label: "Source", value: detailClaim.ticketId ? `${channel.name} ticket` : detailClaim.source },
                   ...(detailClaim.notes ? [{ label: "Notes", value: detailClaim.notes, wide: true }] : []),
                 ]}
               />
@@ -466,7 +471,7 @@ export default function ClaimsPage() {
                   { label: "SKU", value: <Tag title={detailClaim.sku}>{detailClaim.sku}</Tag> },
                   { label: "Variation", value: detailClaim.variation || "-" },
                   { label: "Quantity", value: detailClaim.quantity ?? "-" },
-                  { label: "Meesho PID", value: detailClaim.meeshoProductId || "-" },
+                  { label: `${channel.name} PID`, value: detailClaim.meeshoProductId || "-" },
                   { label: "Order Number", value: detailClaim.orderNumber || "-" },
                 ]}
               />
@@ -489,7 +494,7 @@ export default function ClaimsPage() {
                   ))}
                 </ol>
               ) : (
-                <EmptyState icon={Clock} className="rounded-lg border border-line py-6" title="No ticket linked" description="Upload Meesho's claim ticket file to track updates here." />
+                <EmptyState icon={Clock} className="rounded-lg border border-line py-6" title="No ticket linked" description={`Upload ${channel.name}'s claim ticket file to track updates here.`} />
               )}
             </section>
           </OverlayBody>
@@ -499,7 +504,7 @@ export default function ClaimsPage() {
       <Modal
         open={showCreateModal}
         onClose={() => setShowCreateModal(false)}
-        title="Submit New Claim to Meesho"
+        title={`Submit New Claim to ${channel.name}`}
         description="Log claim reference and details for damaged or missing shipments."
       >
         <OverlayForm
@@ -511,7 +516,7 @@ export default function ClaimsPage() {
             </>
           }
         >
-          <FormField label="Sub Order ID" required>
+          <FormField label={channel.orderIdLabel} required>
             {(ids) => (
               <Input {...ids} type="text" required placeholder="e.g. 357397100092863040_1" value={subOrderNo} onChange={(e) => setSubOrderNo(e.target.value)} />
             )}
@@ -533,7 +538,7 @@ export default function ClaimsPage() {
           <FormField label="Claim Amount" required>
             {(ids) => <CurrencyInput {...ids} required placeholder="330.00" value={claimAmount} onChange={(e) => setClaimAmount(e.target.value)} />}
           </FormField>
-          <FormField label="Meesho Ticket ID / Reference">
+          <FormField label={`${channel.name} Ticket ID / Reference`}>
             {(ids) => <Input {...ids} type="text" placeholder="e.g. MSH-CLM-98214" value={claimRef} onChange={(e) => setClaimRef(e.target.value)} />}
           </FormField>
           <FormField label="Notes">
@@ -553,8 +558,8 @@ export default function ClaimsPage() {
       <Modal
         open={!!editingClaim}
         onClose={() => setEditingClaim(null)}
-        title="Update Meesho Claim Status"
-        description={editingClaim && <span className="num">Sub Order: {editingClaim.subOrderNo}</span>}
+        title={`Update ${channel.name} Claim Status`}
+        description={editingClaim && <span className="num">{channel.orderIdLabel}: {editingClaim.subOrderNo}</span>}
       >
         <OverlayForm
           onSubmit={handleUpdateClaim}
@@ -575,7 +580,7 @@ export default function ClaimsPage() {
               </Select>
             )}
           </FormField>
-          <FormField label="Claim Amount" hint="What you are asking for. Meesho's ticket file does not include it.">
+          <FormField label="Claim Amount" hint={`What you are asking for. ${channel.name}'s ticket file does not include it.`}>
             {(ids) => <CurrencyInput {...ids} min="0" value={editClaimAmount} onChange={(e) => setEditClaimAmount(e.target.value)} />}
           </FormField>
           <div className="grid grid-cols-2 gap-4">
@@ -586,7 +591,7 @@ export default function ClaimsPage() {
               {(ids) => <CurrencyInput {...ids} value={rejectedAmount} onChange={(e) => setRejectedAmount(e.target.value)} />}
             </FormField>
           </div>
-          <FormField label="Meesho Ticket / UTR Reference">
+          <FormField label={`${channel.name} Ticket / UTR Reference`}>
             {(ids) => <Input {...ids} type="text" value={editRef} onChange={(e) => setEditRef(e.target.value)} placeholder="e.g. MSH-CLM-98214" />}
           </FormField>
           <FormField label="Resolution Notes">

@@ -53,6 +53,8 @@ import {
   Tag,
   Alert,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
@@ -132,6 +134,9 @@ function ProfitTrend({ trend }: { trend: string }) {
 }
 
 export default function DashboardPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -410,7 +415,7 @@ export default function DashboardPage() {
 
   const detailColumns: Column<any>[] = [
     { key: "date", header: "Order date", cell: (o) => <DateCell value={o.orderDate} /> },
-    { key: "id", header: "Sub Order ID", cell: (o) => <SubOrderId value={o.subOrderNo} /> },
+    { key: "id", header: channel.orderIdLabel, cell: (o: any) => <SubOrderId value={o.subOrderNo} /> },
     {
       key: "product",
       header: "Product details",
@@ -537,7 +542,7 @@ export default function DashboardPage() {
             color="indigo"
             loading={firstLoad}
             value={formatCurrency(kpis.totalExpectedSettlement)}
-            description="Meesho net reported payout"
+            description={`${channel.name} net reported payout`}
           />
           <KpiCard
             label="Actual Bank Received"
@@ -545,7 +550,7 @@ export default function DashboardPage() {
             color="teal"
             loading={firstLoad}
             value={formatCurrency(kpis.totalActualReceived)}
-            description="Paid by Meesho by NEFT"
+            description={`Paid by ${channel.name} by NEFT`}
           />
           <KpiCard
             label="Pending Amount"
@@ -795,7 +800,7 @@ export default function DashboardPage() {
         <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-3">
           <SearchInput
             label="Search orders"
-            placeholder="Search Sub Order ID, product..."
+            placeholder={`Search ${channel.orderIdLabel}, product...`}
             value={detailSearch}
             onChange={onDetail(setDetailSearch)}
             className="w-full sm:w-64"

@@ -7,6 +7,7 @@ import { SUPPLIER_ID_HINT } from "@/components/business/BusinessForm";
 import { PLATFORM_NAMES } from "@/lib/business";
 import { PageHeader } from "@/components/shell/Header";
 import MeeshoIntegrationSection from "@/components/settings/MeeshoIntegrationSection";
+import { channelOf } from "@/lib/business";
 import {
   Alert,
   Button,
@@ -106,7 +107,9 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="Settings & Integrations"
-        description="Meesho Seller Panel integration, sync schedule, company profile, and default operational costs"
+        description={isMeesho
+          ? "Meesho Seller Panel integration, sync schedule, company profile, and default operational costs"
+          : "Company profile and default operational costs"}
       />
 
       <PageContainer className="max-w-[1120px]">
@@ -150,7 +153,7 @@ export default function SettingsPage() {
                 {(ids) => <Input {...ids} type="text" value={settings.city} onChange={set("city")} />}
               </FormField>
               {isMeesho && (
-                <FormField label="Meesho Supplier ID" hint={SUPPLIER_ID_HINT} className="sm:col-span-2">
+                <FormField label={`${channelOf(business.platform).name} ${channelOf(business.platform).sellerIdLabel}`} hint={SUPPLIER_ID_HINT} className="sm:col-span-2">
                   {(ids) => <Input {...ids} type="text" inputMode="numeric" className="num" value={settings.supplierId ?? ""} onChange={set("supplierId")} />}
                 </FormField>
               )}

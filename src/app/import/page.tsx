@@ -44,7 +44,7 @@ const previewColumns = (channel: Channel): Column<any>[] => [
 
 const claimPreviewColumns: Column<any>[] = [
   { key: "ticket", header: "Ticket ID", cell: (r) => <span className="num font-medium">{r.ticketId}</span> },
-  { key: "id", header: "Sub Order ID", cell: (r) => <span className="num">{r.subOrderNo}</span> },
+  { key: "id", header: "Order ID", cell: (r: any) => <span className="num">{r.subOrderNo}</span> },
   { key: "sku", header: "SKU", cell: (r) => <Tag title={r.sku}>{r.sku}</Tag> },
   { key: "issue", header: "Issue", cell: (r) => <div className="max-w-[260px] truncate" title={r.issue}>{r.issue}</div> },
   { key: "created", header: "Created", cell: (r) => <DateCell value={r.createdDate} /> },
@@ -451,7 +451,7 @@ export default function ImportPage() {
 
               {previewData.newSupplierId && (
                 <p className="border-t border-line bg-warning-soft px-4 py-2.5 text-sm">
-                  This file is from Meesho supplier ID <strong className="num">{previewData.newSupplierId}</strong>. Saving it links that ID to{" "}
+                  This file is from {channel.name} supplier ID <strong className="num">{previewData.newSupplierId}</strong>. Saving it links that ID to{" "}
                   <strong>{businessLabel(target)}</strong>, and files from other suppliers will then be refused.
                 </p>
               )}

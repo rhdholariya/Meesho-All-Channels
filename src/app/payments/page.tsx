@@ -43,13 +43,18 @@ import {
   Textarea,
   useToast,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { formatCurrency, formatDate, formatDateOnly } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
-/** Meesho reports "Pending" or "Unscheduled" in place of a date. */
+/** A channel can report "Pending" or "Unscheduled" in place of a date. */
 const hasPaymentDate = (value?: string | null) => !!value && !["pending", "unscheduled"].includes(value.toLowerCase());
 
 export default function PaymentsPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
   const [view, setView] = useState<"dates" | "orders">("dates");
 
@@ -365,7 +370,7 @@ export default function PaymentsPage() {
 
   const columns: Column<any>[] = [
     { key: "date", header: "Order Date", sortKey: "orderDate", cell: (o) => <DateCell value={o.orderDate} /> },
-    { key: "id", header: "Sub Order ID", cell: (o) => <SubOrderId value={o.subOrderNo} className="max-w-[240px]" /> },
+    { key: "id", header: channel.orderIdLabel, cell: (o: any) => <SubOrderId value={o.subOrderNo} className="max-w-[240px]" /> },
     { key: "sku", header: "SKU", cell: (o) => <Tag title={o.supplierSku}>{o.supplierSku || "N/A"}</Tag> },
     {
       key: "expected",
@@ -407,7 +412,7 @@ export default function PaymentsPage() {
     <>
       <PageHeader
         title="Payment Reconciliation"
-        description="Track expected Meesho payouts, verify actual bank credits, and reconcile settlement gaps"
+        description={`Track expected ${channel.name} payouts, verify actual bank credits, and reconcile settlement gaps`}
       />
 
       <PageContainer>
@@ -418,7 +423,7 @@ export default function PaymentsPage() {
           onChange={setView}
           items={[
             { id: "dates", label: "By Payment Date" },
-            { id: "orders", label: "By Sub Order" },
+            { id: "orders", label: `By ${channel.orderIdLabel}` },
           ]}
         />
 
@@ -435,7 +440,7 @@ export default function PaymentsPage() {
               active={status === "ALL"}
               onClick={() => onFilter(setStatus)("ALL")}
               value={formatCurrency(summary.totalExpected)}
-              description="Reported by Meesho settlement sheet"
+              description={`Reported by the ${channel.name} settlement report`}
             />
             <MetricCard
               label="Actual Bank Received"
@@ -445,7 +450,7 @@ export default function PaymentsPage() {
               active={status === "Received"}
               onClick={() => onFilter(setStatus)("Received")}
               value={formatCurrency(summary.totalReceived)}
-              description="Paid by Meesho by NEFT"
+              description={`Paid by ${channel.name} by NEFT`}
             />
             <MetricCard
               label="Pending Settlement"
@@ -455,7 +460,7 @@ export default function PaymentsPage() {
               active={status === "Pending"}
               onClick={() => onFilter(setStatus)("Pending")}
               value={formatCurrency(summary.totalPending)}
-              description="Awaiting next Meesho payout cycle"
+              description={`Awaiting next ${channel.name} payout cycle`}
             />
             <MetricCard
               label="Settlement Difference"
@@ -480,7 +485,7 @@ export default function PaymentsPage() {
             <form onSubmit={handleSearchSubmit} className="flex min-w-0 flex-1 basis-64 items-center gap-2 sm:max-w-lg">
               <SearchInput
                 label="Search payments"
-                placeholder="Search Sub Order ID, SKU, Txn ID, Product..."
+                placeholder={`Search ${channel.orderIdLabel}, SKU, Txn ID, Product...`}
                 value={searchInput}
                 onChange={setSearchInput}
                 onClear={() => {
@@ -626,7 +631,7 @@ export default function PaymentsPage() {
               <FinancialSummary
                 className="rounded-lg border border-line px-4 py-1"
                 rows={[
-                  { label: "Expected Settlement (Meesho Portal)", value: formatCurrency(fin?.expectedSettlement) },
+                  { label: `Expected Settlement (${channel.name})`, value: formatCurrency(fin?.expectedSettlement) },
                   { label: "Total Padtar (Purchase Cost + Packaging + Shipping Label)", value: `- ${formatCurrency(fin?.totalPadtar)}` },
                   { label: "Expected Net Profit", value: <ProfitIndicator value={fin?.netProfit} />, strong: true },
                   { label: "Actual Bank Received (Verified Credits)", value: formatCurrency(fin?.actualBankReceived) },
@@ -656,7 +661,7 @@ export default function PaymentsPage() {
               <SubHeading>Bank and settlement references</SubHeading>
               <DetailList
                 items={[
-                  { label: "Meesho Transaction ID", value: recon?.transactionId },
+                  { label: `${channel.name} Transaction ID`, value: recon?.transactionId },
                   { label: "Settlement Reference", value: recon?.settlementReference },
                   { label: "Bank UTR / Reference", value: recon?.bankReference },
                   { label: "Payment Credit Date", value: hasPaymentDate(recon?.paymentDate) ? formatDateOnly(recon.paymentDate) : "Pending" },

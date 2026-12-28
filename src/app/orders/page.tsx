@@ -28,6 +28,9 @@ import {
   TableSummary,
   Tag,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
+import type { Channel } from "@/lib/channels";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
@@ -39,11 +42,11 @@ function rowTone(o: any): RowTone | undefined {
   if (o.paymentStatus === "Scheduled") return "info";
 }
 
-const columns: Column<any>[] = [
+const buildColumns = (channel: Channel): Column<any>[] => [
   { key: "date", header: "Order Date", sortKey: "orderDate", cell: (o) => <DateCell value={o.orderDate} /> },
   {
     key: "id",
-    header: "Sub Order ID",
+    header: channel.orderIdLabel,
     sortKey: "subOrderId",
     cell: (o) => <SubOrderId value={o.subOrderNo} className="max-w-[240px]" />,
   },
@@ -105,6 +108,9 @@ const columns: Column<any>[] = [
 ];
 
 export default function OrdersPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const [orders, setOrders] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -401,7 +407,7 @@ export default function OrdersPage() {
     <>
       <PageHeader
         title="Orders Management"
-        description="Track, search, filter, sort and inspect all Meesho orders by Sub Order ID"
+        description={`Track, search, filter, sort and inspect all ${channel.name} orders by ${channel.orderIdLabel}`}
       />
 
       <PageContainer>
@@ -443,7 +449,7 @@ export default function OrdersPage() {
             <form onSubmit={handleSearchSubmit} className="flex min-w-0 flex-1 basis-64 items-center gap-2 sm:max-w-xl">
               <SearchInput
                 label="Search orders"
-                placeholder="Search Sub Order ID, SKU, Catalog ID, AWB, Product, Courier..."
+                placeholder={`Search ${channel.orderIdLabel}, SKU, Catalog ID, AWB, Product, Courier...`}
                 value={searchInput}
                 onChange={setSearchInput}
                 onClear={() => {
@@ -518,7 +524,7 @@ export default function OrdersPage() {
           <TableSummary total={total} noun="orders found" page={page} pageSize={limit} />
           <DataTable
             label="Orders"
-            columns={columns}
+            columns={buildColumns(channel)}
             rows={orders}
             rowKey={(o) => o.id}
             loading={loading}

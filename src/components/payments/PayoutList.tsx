@@ -6,11 +6,13 @@ import { Alert, Button, Column, ContentSection, CurrencyDisplay, DataTable, Link
 import { indiaToday, PAYOUT_STATUSES, type PayoutStatus } from "@/lib/payout-status";
 import { cn, formatCurrency, formatDateOnly, formatNumber } from "@/lib/utils";
 import type { Payout } from "@/services/payout.service";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { apiFetch } from "@/lib/api-client";
 
 const DESCRIPTIONS: Record<PayoutStatus, string> = {
-  Completed: "Paid by Meesho, with a NEFT ID",
-  Scheduled: "Meesho has set a payment date",
+  Completed: "Paid, with a NEFT ID",
+  Scheduled: "A payment date has been set",
   Unscheduled: "No payment date yet",
 };
 
@@ -24,8 +26,11 @@ function inOrder(a: Payout, b: Payout) {
   return a.status === "Completed" ? -byDate : byDate;
 }
 
-/** Meesho payouts, one row per payment date. */
+/** Payouts from the channel, one row per payment date. */
 export function PayoutList() {
+  // Labels follow the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const [payouts, setPayouts] = useState<Payout[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<PayoutStatus | null>(null);
@@ -112,13 +117,13 @@ export function PayoutList() {
       )}
       {overdue && (
         <Alert tone="warning" title="Some scheduled dates have passed">
-          Upload Meesho&apos;s latest Previous Payment report to confirm them and add their NEFT IDs.
+          Upload the channel&apos;s latest payment report to confirm them and add their NEFT IDs.
         </Alert>
       )}
 
       <ContentSection
         title={status ? `${status} payments` : "Payments by date"}
-        description="Amounts come from your uploaded Meesho reports"
+        description={`Amounts come from your uploaded ${channel.name} reports`}
         actions={status && <Button size="sm" onClick={() => setStatus(null)}>Show all</Button>}
       >
         <DataTable
@@ -128,7 +133,7 @@ export function PayoutList() {
           rowKey={(p) => p.key}
           rowTone={(p) => (p.status === "Scheduled" && p.date! < today ? "warning" : undefined)}
           loading={!payouts && !error}
-          empty={{ icon: CalendarDays, title: "No payments found", description: "Upload a Meesho payment report to see payments by date." }}
+          empty={{ icon: CalendarDays, title: "No payments found", description: `Upload a ${channel.name} payment report to see payments by date.` }}
         />
       </ContentSection>
     </div>

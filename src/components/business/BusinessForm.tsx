@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { Alert, Button, FormField, Input, Modal, OverlayForm, Select } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
-import { PLATFORMS, PLATFORM_NAMES, type Business, type Platform } from "@/lib/business";
+import { CHANNELS, PLATFORMS, PLATFORM_NAMES, type Business, type Platform } from "@/lib/business";
 
-export const SUPPLIER_ID_HINT = "The number at the start of your Meesho report file names. Files from any other supplier are refused.";
+export const SUPPLIER_ID_HINT =
+  "The number at the start of your Meesho report file names. Files from any other supplier are refused.";
 
 export function BusinessForm({ onSaved, onCancel }: { onSaved: (business: Business) => void; onCancel?: () => void }) {
   const [form, setForm] = useState({ businessName: "", platform: "MEESHO" as Platform, supplierId: "", ownerName: "", city: "", businessGstin: "" });
@@ -51,7 +52,7 @@ export function BusinessForm({ onSaved, onCancel }: { onSaved: (business: Busine
           )}
         </FormField>
         {form.platform === "MEESHO" && (
-          <FormField label="Meesho Supplier ID" hint={SUPPLIER_ID_HINT} className="sm:col-span-2">
+          <FormField label={`${PLATFORM_NAMES[form.platform]} ${CHANNELS[form.platform].sellerIdLabel}`} hint={SUPPLIER_ID_HINT} className="sm:col-span-2">
             {(ids) => <Input {...ids} inputMode="numeric" className="num" value={form.supplierId} onChange={set("supplierId")} placeholder="Leave empty to take it from the first report" />}
           </FormField>
         )}

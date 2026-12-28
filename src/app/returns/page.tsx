@@ -63,6 +63,8 @@ import {
   iconButtonClass,
   useToast,
 } from "@/components/ui";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { cn, formatCurrency, formatDate, formatDateOnly, formatNumber } from "@/lib/utils";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
@@ -116,6 +118,9 @@ function returnTimeline(details: any) {
 }
 
 export default function ReturnsPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
 
   // Main view navigation: Return Tracking vs Claim Tracking
@@ -456,7 +461,7 @@ export default function ReturnsPage() {
   const handleCreateNewClaim = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newClaimSubOrderNo.trim()) {
-      toast.error("Sub Order ID is required");
+      toast.error(`${channel.orderIdLabel} is required`);
       return;
     }
     setSubmittingNewClaim(true);
@@ -635,7 +640,7 @@ export default function ReturnsPage() {
 
   const columns: Column<any>[] = [
     { key: "date", header: "Return Date", cell: (r) => <DateCell value={r.createdPickedUpDate || r.createdAt} /> },
-    { key: "id", header: "Sub Order ID", cell: (r) => <SubOrderId value={r.subOrderNo} className="max-w-[240px]" /> },
+    { key: "id", header: channel.orderIdLabel, cell: (r: any) => <SubOrderId value={r.subOrderNo} className="max-w-[240px]" /> },
     {
       key: "product",
       header: "Product Details",
@@ -728,7 +733,7 @@ export default function ReturnsPage() {
       header: "Ticket / Reference",
       cell: (c) => <CopyId value={c.ticketId || c.claimReference || `CLM-${c.id.slice(-6)}`} label="Copy claim reference" />,
     },
-    { key: "id", header: "Sub Order ID", cell: (c) => <SubOrderId value={c.subOrderNo} className="max-w-[240px]" /> },
+    { key: "id", header: channel.orderIdLabel, cell: (c: any) => <SubOrderId value={c.subOrderNo} className="max-w-[240px]" /> },
     {
       key: "sku",
       header: "SKU / Product",
@@ -779,7 +784,7 @@ export default function ReturnsPage() {
     <>
       <PageHeader
         title="Return & RTO Management"
-        description="Customer returns, courier RTOs, warehouse inspections and Meesho recovery claims"
+        description={`Customer returns, courier RTOs, warehouse inspections and ${channel.name} recovery claims`}
       />
 
       <PageContainer>
@@ -860,7 +865,7 @@ export default function ReturnsPage() {
             active={!tracking}
             onClick={() => setMainTab("claim_tracking")}
             value={formatNumber(summary.pendingClaims || 0)}
-            description="Meesho claims filed"
+            description={`${channel.name} claims filed`}
           />
           <MetricCard
             compact
@@ -922,7 +927,7 @@ export default function ReturnsPage() {
                 <form onSubmit={handleSearchSubmit} className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
                   <SearchInput
                     label="Search returns"
-                    placeholder="Search Sub Order ID, SKU, AWB, Claim..."
+                    placeholder={`Search ${channel.orderIdLabel}, SKU, AWB, Claim...`}
                     value={searchInput}
                     onChange={setSearchInput}
                     onClear={() => {
@@ -1026,7 +1031,7 @@ export default function ReturnsPage() {
                   value={formatNumber(claimsSummary.totalClaims ?? claims.length)}
                   description={`Claimed: ${formatCurrency(claimsSummary.totalClaimedAmount)}`}
                 />
-                <MetricCard compact label="Under Review / Pending" value={formatNumber(claimsSummary.pendingCount)} description="Awaiting Meesho decision" />
+                <MetricCard compact label="Under Review / Pending" value={formatNumber(claimsSummary.pendingCount)} description={`Awaiting ${channel.name} decision`} />
                 <MetricCard
                   compact
                   label="Approved Claims"
@@ -1044,7 +1049,7 @@ export default function ReturnsPage() {
                 trailing={
                   <SearchInput
                     label="Search claims"
-                    placeholder="Search Ticket ID or Sub Order ID..."
+                    placeholder={`Search Ticket ID or ${channel.orderIdLabel}...`}
                     value={claimsSearch}
                     onChange={setClaimsSearch}
                     className="w-full sm:w-72"
@@ -1209,7 +1214,7 @@ export default function ReturnsPage() {
             </section>
 
             <section className="space-y-3">
-              <SubHeading>Meesho claim status</SubHeading>
+              <SubHeading>{channel.name} claim status</SubHeading>
               {details.order?.claimsList?.length > 0 ? (
                 details.order.claimsList.map((cl: any) => (
                   <div key={cl.id} className="space-y-3 rounded-lg border border-line p-4">
@@ -1374,12 +1379,12 @@ export default function ReturnsPage() {
             </div>
 
             <div className="space-y-2.5">
-              <Checkbox label="File a Meesho recovery claim for damaged or missing units" checked={createClaim} onChange={setCreateClaim} />
+              <Checkbox label={`File a ${channel.name} recovery claim for damaged or missing units`} checked={createClaim} onChange={setCreateClaim} />
             </div>
 
             {createClaim && (
               <div className="space-y-3 rounded-lg border border-line bg-subtle p-4">
-                <SubHeading>Meesho claim details</SubHeading>
+                <SubHeading>{channel.name} claim details</SubHeading>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <FormField label="Claim Type">
                     {(ids) => (
@@ -1467,7 +1472,7 @@ export default function ReturnsPage() {
                   rows={2}
                   value={updateClaimNotes}
                   onChange={(e) => setUpdateClaimNotes(e.target.value)}
-                  placeholder="Enter approval details or Meesho ticket reference..."
+                  placeholder={`Enter approval details or ${channel.name} ticket reference...`}
                 />
               )}
             </FormField>
@@ -1475,7 +1480,7 @@ export default function ReturnsPage() {
         )}
       </Modal>
 
-      <Modal open={newClaimModalOpen} onClose={() => setNewClaimModalOpen(false)} title="File New Meesho Claim">
+      <Modal open={newClaimModalOpen} onClose={() => setNewClaimModalOpen(false)} title={`File New ${channel.name} Claim`}>
         <OverlayForm
           onSubmit={handleCreateNewClaim}
           footer={
@@ -1487,7 +1492,7 @@ export default function ReturnsPage() {
             </>
           }
         >
-          <FormField label="Sub Order ID" required>
+          <FormField label={channel.orderIdLabel} required>
             {(ids) => (
               <Input
                 {...ids}

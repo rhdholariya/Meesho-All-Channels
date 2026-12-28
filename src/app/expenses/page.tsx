@@ -31,6 +31,8 @@ import {
   useToast,
 } from "@/components/ui";
 import { sumRupees } from "@/lib/expenses";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { formatCurrency, formatDateOnly, formatNumber } from "@/lib/utils";
 import type { ExpenseRecord, SupplierRecord } from "@/services/expense.service";
 
@@ -46,6 +48,9 @@ const payerOf = (p: { paidFrom: string; mode: string }) => (p.paidFrom ? `${p.pa
 const bold = (value: number, tone = "") => <span className={`num font-bold ${tone}`}>{formatCurrency(value)}</span>;
 
 export default function ExpensesPage() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
   const confirm = useConfirm();
   const [data, setData] = useState<Data | null>(null);
@@ -300,7 +305,7 @@ export default function ExpensesPage() {
           <KpiCard label="Paid" icon={Wallet} color="green" loading={firstLoad} value={formatCurrency(paid)} description="All people and methods" />
           <KpiCard label="Balance to Pay" icon={HandCoins} color="amber" loading={firstLoad} value={formatCurrency(sumRupees([total, -paid]))} description={`${formatNumber(shown.filter((e) => e.balance > 0).length)} bills not fully paid`} />
           <KpiCard label="GST on Bills" icon={Percent} color="indigo" loading={firstLoad} value={formatCurrency(gst)} description={missingBills ? `${missingBills} GST bills not uploaded` : "GST bills only"} />
-          <KpiCard label="Received - Paid" icon={cash < 0 ? Scale : Landmark} color={cash < 0 ? "red" : "teal"} loading={firstLoad} value={`${cash > 0 ? "+" : ""}${formatCurrency(cash)}`} description={`Meesho paid ${formatCurrency(data?.received)}`} />
+          <KpiCard label="Received - Paid" icon={cash < 0 ? Scale : Landmark} color={cash < 0 ? "red" : "teal"} loading={firstLoad} value={`${cash > 0 ? "+" : ""}${formatCurrency(cash)}`} description={`${channel.name} paid ${formatCurrency(data?.received)}`} />
         </KpiGrid>
 
         <ContentSection>

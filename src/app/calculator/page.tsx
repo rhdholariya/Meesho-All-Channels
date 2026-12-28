@@ -19,10 +19,15 @@ import {
   useToast,
 } from "@/components/ui";
 import { DEFAULT_CUSTOMER_RETURN_RATE, DEFAULT_RTO_RATE, calculateProductMargin, calculateReturnBasedProfit } from "@/lib/pricing-calculator";
+import { useBusiness } from "@/components/business/BusinessProvider";
+import { channelOf } from "@/lib/business";
 import { cn, formatCurrency } from "@/lib/utils";
 import { apiFetch } from "@/lib/api-client";
 
 function CalculatorContent() {
+  // Every label below names the channel of the business on screen.
+  const { business } = useBusiness();
+  const channel = channelOf(business.platform);
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const searchParams = useSearchParams();
@@ -168,7 +173,7 @@ function CalculatorContent() {
     { label: "Shipping Label Charge", hint: "Thermal sticker barcode print", value: shippingLabelCharge, set: setShippingLabelCharge },
     { label: "Petrol + Transport Charge", hint: "Courier drop / Surat logistics", value: petrolTransportCharge, set: setPetrolTransportCharge },
     { label: "Other Operational Charge", hint: "Labor, warehouse and misc", value: otherCharge, set: setOtherCharge },
-    { label: "Bank Settlement Amount", hint: "Net payout from Meesho", value: settlementAmount, set: setSettlementAmount },
+    { label: "Bank Settlement Amount", hint: `Net payout from ${channel.name}`, value: settlementAmount, set: setSettlementAmount },
   ];
 
   const unitNet = returnProfitResult ? returnProfitResult.netProfitPerOrder : 0;

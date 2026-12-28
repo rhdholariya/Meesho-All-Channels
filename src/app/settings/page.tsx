@@ -7,6 +7,7 @@ import { SUPPLIER_ID_HINT } from "@/components/business/BusinessForm";
 import { PLATFORM_NAMES } from "@/lib/business";
 import { PageHeader } from "@/components/shell/Header";
 import MeeshoIntegrationSection from "@/components/settings/MeeshoIntegrationSection";
+import FlipkartApiSection from "@/components/settings/FlipkartApiSection";
 import { channelOf } from "@/lib/business";
 import {
   Alert,
@@ -27,7 +28,8 @@ export default function SettingsPage() {
 
   const { business, refresh } = useBusiness();
   const isMeesho = business.platform === "MEESHO";
-  const [activeTab, setActiveTab] = useState<"meesho" | "business">("business");
+  const isFlipkart = business.platform === "FLIPKART";
+  const [activeTab, setActiveTab] = useState<"meesho" | "flipkart" | "business">("business");
 
   const [settings, setSettings] = useState<any>({
     businessName: business.businessName,
@@ -109,6 +111,8 @@ export default function SettingsPage() {
         title="Settings & Integrations"
         description={isMeesho
           ? "Meesho Seller Panel integration, sync schedule, company profile, and default operational costs"
+          : isFlipkart
+          ? "Flipkart Seller API, sync schedule, company profile, and default operational costs"
           : "Company profile and default operational costs"}
       />
 
@@ -122,11 +126,14 @@ export default function SettingsPage() {
             items={[
               { id: "business", label: "Business Profile & Operational Costs", icon: Building },
               ...(isMeesho ? [{ id: "meesho" as const, label: "Meesho Seller Panel Integration", icon: DownloadCloud }] : []),
+              ...(isFlipkart ? [{ id: "flipkart" as const, label: "Flipkart Seller API", icon: DownloadCloud }] : []),
             ]}
           />
         </div>
 
         {activeTab === "meesho" && isMeesho && <MeeshoIntegrationSection />}
+
+        {activeTab === "flipkart" && isFlipkart && <FlipkartApiSection />}
 
         {activeTab === "business" && (
           <form onSubmit={handleSave} className="space-y-5">

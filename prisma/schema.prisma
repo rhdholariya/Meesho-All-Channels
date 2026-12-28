@@ -53,6 +53,18 @@ model Business {
   meeshoAutoSyncEnabled   Boolean   @default(false)
   meeshoSyncIntervalHours Int       @default(6) // 1, 6, 12, 24
 
+  // Flipkart Seller API (Manage Profile > Developer Access > Self Access).
+  // Flipkart approves an access by phone or email before it works, so a key can sit unusable
+  // for days; flipkartApiStatus records what the last call made of it.
+  flipkartApiKey          String?
+  flipkartApiSecret       String?
+  flipkartAccessToken     String?
+  flipkartTokenExpiresAt  DateTime?
+  flipkartAutoSyncEnabled Boolean   @default(false)
+  flipkartLastSyncAt      DateTime?
+  flipkartApiStatus       String    @default("NOT_CONNECTED") // NOT_CONNECTED, PENDING_APPROVAL, ACTIVE, ERROR
+  flipkartApiMessage      String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

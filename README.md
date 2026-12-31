@@ -66,9 +66,13 @@ either way.
 1. **Reports > Fulfilment > Orders** — last 7 days
 2. **Reports > Fulfilment > Returns** — last 7 days
 
-Both are **scheduled to generate themselves daily** (Report Centre > Scheduled, every 1 day
-from 29 Dec 2026), so there is nothing to request: open the Report Centre, download the two
-that are waiting, and upload them here.
+Request each one, wait for **Generated**, download, upload.
+
+**Flipkart's own daily scheduling does not work.** Two schedules were set up on 28 Dec 2026
+(Report Centre > Scheduled, Orders and Returns, every 1 day from 29 Dec). Three days later
+both still read "Next Generated Date: 29 Dec 2026", a date already past, and not one report
+had been produced. The schedules exist and were accepted; Flipkart simply never ran them.
+Do not rely on reports being ready and waiting — request them.
 
 Always orders first: a return and a payment both attach to an order that must already exist.
 Those two keep the order list, statuses and returns current. Neither carries any money.

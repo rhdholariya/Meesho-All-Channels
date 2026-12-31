@@ -569,12 +569,18 @@ export default function DashboardPage() {
             description={`Avg ${formatCurrency(kpis.avgProfitPerOrder)} per order`}
           />
           <KpiCard
-            label="Delivered"
+            label="Concluded"
             icon={PackageCheck}
             color="cyan"
             loading={firstLoad}
             value={formatNumber(kpis.totalDelivered)}
-            description="Incl. returns and RTO"
+            // Not deliveries: this is every order that has finished its journey, whichever
+            // way it ended. Returns and RTOs are in here, so the return rates below divide
+            // by it. Calling it "Delivered" read as plain deliveries and made the rates
+            // look wrong when they were not.
+            description={`Reached an end, returns and RTO included. ${formatNumber(
+              (kpis.totalDelivered ?? 0) - (kpis.totalCustomerReturns ?? 0) - (kpis.totalCourierRto ?? 0) - (kpis.totalUntypedReturns ?? 0)
+            )} of them stayed sold.`}
           />
           <KpiCard
             label="Customer Returns"
@@ -582,7 +588,11 @@ export default function DashboardPage() {
             color="red"
             loading={firstLoad}
             value={formatNumber(kpis.totalCustomerReturns)}
-            description={`Of delivered, ${formatCurrency(kpis.customerReturnFee)} fee`}
+            description={
+              kpis.totalUntypedReturns
+                ? `Of delivered, ${formatCurrency(kpis.customerReturnFee)} fee. ${formatNumber(kpis.totalUntypedReturns)} more came back with no report yet saying which kind.`
+                : `Of delivered, ${formatCurrency(kpis.customerReturnFee)} fee`
+            }
             rate={kpis.returnRate ?? 0}
             note={{
               label: "Total Return Loss",

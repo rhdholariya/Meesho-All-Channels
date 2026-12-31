@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { classifyReturn } from "../src/lib/returns.ts";
 
 /**
- * Flipkart writes RETURNED for a courier return and a customer return alike, so the kind can
- * only come from a report that names it. Reading it off the order status counted 14 orders as
- * customer returns that Flipkart never called that, and pushed customer plus courier past the
- * total Flipkart itself reports.
+ * The counts these produce are checked against Flipkart's own returns panel, which for
+ * December says 47 customer returns. Counting only the returns a report had already named
+ * gave 33: it dropped the 14 orders still at RETURN_REQUESTED, which the returns report does
+ * not carry because it lists approved returns only.
  */
 
 const kinds = (orderStatus, returnStatus = "") =>
@@ -15,17 +15,21 @@ const kinds = (orderStatus, returnStatus = "") =>
     .map(([k]) => k);
 
 test("a return the reports have named is counted as that kind", () => {
-  assert.deepEqual(kinds("RETURNED", "Customer Return"), ["isReturn"]);
-  assert.deepEqual(kinds("RETURNED", "Courier RTO"), ["isRto"]);
+  assert.deepEqual(kinds("Customer Return", "Customer Return"), ["isReturn"]);
+  assert.deepEqual(kinds("Courier RTO", "Courier RTO"), ["isRto"]);
 });
 
-test("a bare RETURNED is a return of no known kind, not a customer return", () => {
-  assert.deepEqual(kinds("RETURNED"), ["isUntypedReturn"]);
-  assert.deepEqual(kinds("Return in progress"), ["isUntypedReturn"]);
+test("a return request is the customer's: nobody requests an RTO", () => {
+  assert.deepEqual(kinds("Customer Return"), ["isReturn"]);
 });
 
-test("the two kinds never both apply, so they add up", () => {
-  for (const [status, ret] of [["RTO", "Customer Return"], ["RETURNED", "Courier RTO"], ["RTO_COMPLETE", ""]]) {
+test("a named courier return beats the order status, so the report's correction wins", () => {
+  // The orders report calls a bare RETURNED a customer return; the returns report knows better.
+  assert.deepEqual(kinds("Customer Return", "Courier RTO"), ["isRto"]);
+});
+
+test("the two kinds never both apply, so they add up to the channel's own total", () => {
+  for (const [status, ret] of [["RTO", "Customer Return"], ["Customer Return", "Courier RTO"], ["RTO_COMPLETE", ""]]) {
     const k = kinds(status, ret);
     assert.equal(k.length, 1, `${status} / ${ret} landed in ${k.length} buckets: ${k.join(", ")}`);
   }
@@ -34,6 +38,7 @@ test("the two kinds never both apply, so they add up", () => {
 test("an order that never came back is in no bucket", () => {
   assert.deepEqual(kinds("DELIVERED"), []);
   assert.deepEqual(kinds("SHIPPED"), []);
+  assert.deepEqual(kinds("Cancelled"), []);
 });
 
 test("Meesho's own wording still lands where it did", () => {

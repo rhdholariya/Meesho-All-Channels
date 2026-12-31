@@ -274,8 +274,6 @@ export async function getDashboardData(filters?: DashboardFilter) {
   let processedRto = 0;
   let totalCustomerReturns = 0;
   let totalCourierRto = 0;
-  // Came back, but no report has yet said whether the customer sent it or the courier did.
-  let totalUntypedReturns = 0;
   let totalLost = 0;
   let totalLostValue = 0;
   let totalNetProfit = 0;
@@ -297,17 +295,16 @@ export async function getDashboardData(filters?: DashboardFilter) {
     const status = (o.liveOrderStatus || "").toLowerCase();
     const retStatus = (o.returnStatus || "").toLowerCase();
 
-    const { isRto, isReturn, isUntypedReturn } = classifyReturn(status, retStatus);
+    const { isRto, isReturn } = classifyReturn(status, retStatus);
 
     // Owner's rule: every unique sub order whose payment is completed or scheduled, including
     // returns and RTO. On Meesho an order enters the payment cycle once it is delivered, so
     // that stands in for delivery. Flipkart pays later and says outright what became of an
     // order, so a status that reports the parcel reaching the customer counts too; otherwise
     // an order delivered this week would be missing until its payment report arrives.
-    if (money.processed || status.includes("deliver") || isReturn || isRto || isUntypedReturn) totalDelivered++;
+    if (money.processed || status.includes("deliver") || isReturn || isRto) totalDelivered++;
     if (isReturn) totalCustomerReturns++;
     if (isRto) totalCourierRto++;
-    if (isUntypedReturn) totalUntypedReturns++;
     // Rates compare like with like: only orders that are in the delivered count.
     if (isReturn && money.processed) processedReturns++;
     if (isRto && money.processed) processedRto++;
@@ -538,7 +535,6 @@ export async function getDashboardData(filters?: DashboardFilter) {
       avgProfitPerOrder,
       totalDelivered,
       totalCustomerReturns,
-      totalUntypedReturns,
       returnRate,
       customerReturnFee: defaultCustomerReturnCharge,
       totalCourierRto,

@@ -574,12 +574,10 @@ export default function DashboardPage() {
             color="cyan"
             loading={firstLoad}
             value={formatNumber(kpis.totalDelivered)}
-            // Not deliveries: this is every order that has finished its journey, whichever
-            // way it ended. Returns and RTOs are in here, so the return rates below divide
-            // by it. Calling it "Delivered" read as plain deliveries and made the rates
-            // look wrong when they were not.
+            // Not deliveries: every order that has finished its journey, whichever way it
+            // ended. Returns and RTOs are in here, so the return rates below divide by it.
             description={`Reached an end, returns and RTO included. ${formatNumber(
-              (kpis.totalDelivered ?? 0) - (kpis.totalCustomerReturns ?? 0) - (kpis.totalCourierRto ?? 0) - (kpis.totalUntypedReturns ?? 0)
+              (kpis.totalDelivered ?? 0) - (kpis.totalCustomerReturns ?? 0) - (kpis.totalCourierRto ?? 0)
             )} of them stayed sold.`}
           />
           <KpiCard
@@ -588,11 +586,7 @@ export default function DashboardPage() {
             color="red"
             loading={firstLoad}
             value={formatNumber(kpis.totalCustomerReturns)}
-            description={
-              kpis.totalUntypedReturns
-                ? `Of delivered, ${formatCurrency(kpis.customerReturnFee)} fee. ${formatNumber(kpis.totalUntypedReturns)} more came back with no report yet saying which kind.`
-                : `Of delivered, ${formatCurrency(kpis.customerReturnFee)} fee`
-            }
+            description={`Of concluded, ${formatCurrency(kpis.customerReturnFee)} fee`}
             rate={kpis.returnRate ?? 0}
             note={{
               label: "Total Return Loss",
